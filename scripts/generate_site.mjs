@@ -118,19 +118,21 @@ function valueAt(hist, date) {
 function changePct(hist, days) {
   if (!hist.length) return null;
   const cur = latest(hist).price;
+  if (cur == null) return null; // 価格未公表（会員販売価格）の期間は変動なし
   const past = valueAt(hist, addDays(today, -days));
   if (past == null || past === 0) return null;
   if (hist[0].date > addDays(today, -days)) return null; // 観測期間不足
   return (cur - past) / past * 100;
 }
 function weightedAvg(hist) {
-  if (!hist.length) return null;
+  const rows = hist.filter((h) => h.price != null); // 価格未公表の行は除外
+  if (!rows.length) return null;
   let sum = 0, days = 0;
-  for (let i = 0; i < hist.length; i++) {
-    const end = i + 1 < hist.length ? hist[i + 1].date : today;
-    const d = Math.max(1, daysBetween(hist[i].date, end) +
-      (i + 1 === hist.length ? 1 : 0));
-    sum += hist[i].price * d;
+  for (let i = 0; i < rows.length; i++) {
+    const end = i + 1 < rows.length ? rows[i + 1].date : today;
+    const d = Math.max(1, daysBetween(rows[i].date, end) +
+      (i + 1 === rows.length ? 1 : 0));
+    sum += rows[i].price * d;
     days += d;
   }
   return Math.round(sum / days);
@@ -272,7 +274,9 @@ const indexPrev = indexSeries.length > 1
 
 const boxIndexMembers = boxes
   .map((b) => ({ box: b, hist: b.hist,
-                 basePrice: valueAt(b.hist, firstDate) }))
+                 // 基準日に価格未公表だった商品は、最初の公表価格を基準にする
+                 basePrice: valueAt(b.hist, firstDate)
+                   ?? (b.hist.find((h) => h.price != null)?.price ?? null) }))
   .filter((m) => m.basePrice != null);
 const boxIndexSeries = buildIndex(boxIndexMembers);
 const boxIndexNow = latest(boxIndexSeries.filter((s) => s.value != null));
@@ -576,7 +580,8 @@ function priceChart(series, { height = 220 } = {}) {
   const W = 880, H = height, PL = 74, PR = 12, PT = 12, PB = 26;
   const t0 = Date.parse(firstDate);
   const t1 = Math.max(Date.parse(today), t0 + 86400000);
-  const prices = all.map((h) => h.price);
+  const prices = all.map((h) => h.price).filter((p) => p != null);
+  if (!prices.length) return ""; // 価格未公表のみの商品はグラフなし
   let min = Math.min(...prices), max = Math.max(...prices);
   if (min === max) { min = Math.floor(min * 0.9); max = Math.ceil(max * 1.1) || 1; }
   const pad = (max - min) * 0.08;
@@ -881,7 +886,7 @@ ${boxIndexMembers.map((m) => {
 
 for (const b of boxes) {
   const hist = b.hist;
-  const prices = hist.map((h) => h.price);
+  const prices = hist.map((h) => h.price).filter((p) => p != null);
   page(`box/${b.code}/index.html`, `/box/${b.code}/`,
     `${b.name} の価格`,
     `${b.name}（未開封${b.kind}）の販売価格と価格推移。`,
@@ -899,7 +904,7 @@ for (const b of boxes) {
 <div class="price-row"><span>7日変動</span><span>${chgBadge(b.chg7) || "—"}</span></div>
 <div class="price-row"><span>30日変動</span><span>${chgBadge(b.chg30) || "—"}</span></div>${b.listPrice ? `
 <div class="price-row"><span>定価（メーカー希望小売価格）</span><b>${yen(b.listPrice)}（税込）</b></div>
-<div class="price-row"><span>定価比</span><span>${chgBadge(b.cur ? (b.cur.price / b.listPrice - 1) * 100 : null) || "—"}</span></div>` : ""}</div>
+<div class="price-row"><span>定価比</span><span>${chgBadge(b.cur && b.cur.price != null ? (b.cur.price / b.listPrice - 1) * 100 : null) || "—"}</span></div>` : ""}</div>
 </div>
 <p style="margin-top:14px"><button class="btn ghost" type="button" data-mylist="${esc(b.code)}">☆ マイリストに追加</button>
 <a class="btn ghost" href="/box/">BOX一覧へ</a></p>

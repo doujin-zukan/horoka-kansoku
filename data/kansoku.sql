@@ -21,6 +21,10 @@ INSERT INTO "boxes" VALUES('box-375823','ライブスタートデッキ「さく
 INSERT INTO "boxes" VALUES('box-375822','ライブスタートデッキ「星街すいせい」','デッキ','2026-12-06','2026-12-06','https://www.c-labo-online.jp/data/c-labo/_/70726f647563742f696d675f737461727465722d68736431342d31395f7375697365692e6a7067003136300000740066.jpg');
 INSERT INTO "boxes" VALUES('box-375821','ライブスタートデッキ「森カリオペ」','デッキ','2026-12-06','2026-12-06','https://www.c-labo-online.jp/data/c-labo/_/70726f647563742f696d675f737461727465722d68736431342d31395f63616c6c696f70652e6a7067003136300000740066.jpg');
 INSERT INTO "boxes" VALUES('box-375820','ライブスタートデッキ「大空スバル」','デッキ','2026-12-06','2026-12-06','https://www.c-labo-online.jp/data/c-labo/_/70726f647563742f696d675f737461727465722d68736431342d31395f7375626172752e6a7067003136300000740066.jpg');
+INSERT INTO "boxes" VALUES('box-273081','ブースターパック第1弾 ブルーミングレディアンス(1BOX=12パック)','BOX','2026-12-06','2026-12-06','https://www.c-labo-online.jp/data/c-labo/_/70726f647563742f32303234303730345f3664613161392e6a70670031363000534f4c44204f555400740066.jpg');
+INSERT INTO "boxes" VALUES('box-288560','ブースターパック第2弾 クインテットスペクトラム(1BOX=12パック)','BOX','2026-12-06','2026-12-06','https://www.c-labo-online.jp/data/c-labo/_/70726f647563742f32303234313131385f3136323735662e706e670031363000534f4c44204f555400740066.jpg');
+INSERT INTO "boxes" VALUES('box-337263','ブースターパック第5弾 エンチャントレガリア(1BOX=12パック)','BOX','2026-12-06','2026-12-06','https://www.c-labo-online.jp/data/c-labo/_/70726f647563742f32303235303832385f6534613936632e6a70670031363000534f4c44204f555400740066.jpg');
+INSERT INTO "boxes" VALUES('box-388774','エクストラブースター サマー・ホログラム(1BOX=8パック)','BOX','2026-12-06','2026-12-06','https://www.c-labo-online.jp/data/c-labo/_/70726f647563742f32303236303831325f6231353433382e706e670031363000534f4c44204f555400740066.jpg');
 CREATE TABLE cards (
   code TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -7085,6 +7089,10 @@ INSERT INTO "prices" VALUES('hBP02-053-SR','clabo','2026-12-06',180,0);
 INSERT INTO "prices" VALUES('hBP03-055-SR','clabo','2026-12-06',280,0);
 INSERT INTO "prices" VALUES('hSD05-009-SR','clabo','2026-12-06',280,5);
 INSERT INTO "prices" VALUES('hY05-010-SY','clabo','2026-12-06',1280,5);
+INSERT INTO "prices" VALUES('box-273081','clabo-box','2026-12-06',NULL,0);
+INSERT INTO "prices" VALUES('box-288560','clabo-box','2026-12-06',NULL,0);
+INSERT INTO "prices" VALUES('box-337263','clabo-box','2026-12-06',NULL,0);
+INSERT INTO "prices" VALUES('box-388774','clabo-box','2026-12-06',NULL,0);
 CREATE TABLE runs (
   date TEXT NOT NULL,
   source TEXT NOT NULL,
@@ -7096,6 +7104,6 @@ CREATE TABLE runs (
 INSERT INTO "runs" VALUES('2026-12-06','pricebase',378,293,'unique=365');
 INSERT INTO "runs" VALUES('2026-12-06','kaitori',1171,1121,'unique=1121');
 INSERT INTO "runs" VALUES('2026-12-06','clabo',3211,2806,'unique=2806');
-INSERT INTO "runs" VALUES('2026-12-06','clabo-box',14,14,'unique=14');
+INSERT INTO "runs" VALUES('2026-12-06','clabo-box',18,18,'unique=18');
 INSERT INTO "runs" VALUES('2026-12-06','selfhost',0,0,'official=0 clabo=0 null=0 kept=136 error=0');
 COMMIT;

@@ -395,8 +395,12 @@ def parse_clabo_boxes_html(page_html):
     サプライ（【スリーブ】【デッキケース】等）は除外。
     キーは店舗商品ID (box-<id>)。在庫は「在庫数N」「在庫なし」
     「受付中」(予約・在庫数不明 → None) の3形。
-    売り切れBOXは一覧に価格自体が表示されないため、価格が
-    取れない商品は記録しない。
+    売り切れ等で価格が「会員販売価格」となり公開価格が表示されない
+    商品は、価格 None（未公表）のまま商品自体を登録する（2026-12-06
+    監査で判明: 第1弾・第2弾・第5弾・サマー・ホログラムの4BOXが
+    この形式のため未登録になっていた。価格が付いたら通常どおり
+    価格行が記録される）。価格表示も会員販売価格表示も無い商品は
+    記録しない。
     """
     rows = []
     for block in re.split(r'<li class="list_item_cell', page_html)[1:]:
@@ -421,7 +425,11 @@ def parse_clabo_boxes_html(page_html):
         text = re.sub(r"<[^>]+>", " ", block)
         text = re.sub(r"\s+", " ", html_mod.unescape(text)).strip()
         price_m = re.search(r"([\d,]+)\s?円\s*\(税込\)", text)
-        if not price_m:
+        if price_m:
+            price = int(price_m.group(1).replace(",", ""))
+        elif "会員販売価格" in text:
+            price = None  # 公開価格なし（会員限定表示）。商品は登録する
+        else:
             continue
         stock_m = re.search(r"在庫数(\d+)", text)
         if stock_m:
@@ -434,7 +442,7 @@ def parse_clabo_boxes_html(page_html):
             "code": "box-" + pid_m.group(1),
             "name": clean_box_name(raw_name),
             "kind": kind,
-            "price": int(price_m.group(1).replace(",", "")),
+            "price": price,
             "stock": stock,
             "image_url": extract_image_url(block),
         })
