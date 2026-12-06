@@ -25,7 +25,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-node@v4
+      - name: Install Pillow (for image self-hosting)
+        run: pip install pillow
+        
+        - uses: actions/setup-node@v4
         with:
           node-version: "22"
 
@@ -73,7 +76,7 @@ jobs:
           python3 scripts/db_io.py dump
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/kansoku.sql data/deploy-manifest.json
+          git add data/kansoku.sql data/deploy-manifest.json assets/card-img
           if git diff --cached --quiet; then
             echo "no changes to commit"
           else
@@ -90,7 +93,7 @@ jobs:
               node scripts/generate_site.mjs
               python3 scripts/deploy_ftp.py
               python3 scripts/db_io.py dump
-              git add data/kansoku.sql data/deploy-manifest.json
+              git add data/kansoku.sql data/deploy-manifest.json assets/card-img
               if git diff --cached --quiet; then
                 echo "no changes to commit (after retry)"
               else
