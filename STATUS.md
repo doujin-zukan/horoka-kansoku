@@ -78,3 +78,10 @@ hBP01=814／hBP02=840／hBP03=874／hBP04=905／hBP05=964／hBP06=1004／hBP07=1
 - ローカル検証: サイト再生成（866ページ）で dist へ復元されることを確認。dist/icon-512.png は新アイコンのプレビューとバイト一致し、ラブカ（彼方）アイコンとは別物であることを照合済み。assets/icon/ 内に旧アイコンの残存なし（6点全て差し替え）
 - push 完了: commit `cb04bd2762fbca040ad1b87c38d5e5090993fa8f`（main、対象8ファイル＝アイコン6点＋scripts/make_icon.py＋icon-ai/miko-icon-source.webp.b64）。全ファイルの blob SHA がローカルと一致することを読み戻し確認済み
 - 公開サイトへの反映は次回デプロイ（日次ワークフロー 04:45 JST または手動 dispatch）時
+
+## アイコンURLのバージョン付け（2026-12-06）
+
+- 端末側（Chrome/WebAPK）が旧アイコン（ラブカ仮流用）を再インストール後もキャッシュし続けるため、生成器が出すアイコン／マニフェストURLにバージョンクエリ `?v=20261206-2` を付与（実ファイル名は不変、URLのみ変更）
+  - 対象: 全ページ head の favicon.ico／favicon.png／apple-touch-icon／site.webmanifest リンク、検索リダイレクトページの favicon.ico／apple-touch-icon、site.webmanifest 内 icons の src（icon-192／icon-512／icon-maskable-512）
+  - 変更は scripts/generate_site.mjs のみ（日次生成でも維持される）
+- ローカル検証: 再生成（866ページ）で dist/index.html head と dist/site.webmanifest にバージョン付きURLを確認。アイコン実ファイル6点の MD5 は変更前と完全一致（中身は不変）

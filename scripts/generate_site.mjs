@@ -449,10 +449,10 @@ function layout({ title, desc, path: p, body, active = "", mode = "card",
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:type" content="website">
 <link rel="stylesheet" href="/style.css?v=20261206-3">
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="icon" type="image/png" href="/favicon.png">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="manifest" href="/site.webmanifest">
+<link rel="icon" href="/favicon.ico?v=20261206-2" sizes="any">
+<link rel="icon" type="image/png" href="/favicon.png?v=20261206-2">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261206-2">
+<link rel="manifest" href="/site.webmanifest?v=20261206-2">
 <meta name="theme-color" content="#f59e0b">
 ${extraHead}${ADSENSE_CODE ? ADSENSE_CODE + "\n" : ""}</head>
 <body>
@@ -1183,8 +1183,8 @@ writePage("search/index.html", `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <title>カード一覧 | ${SITE}</title>
 <link rel="canonical" href="${ORIGIN}/all-card/">
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico?v=20261206-2" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261206-2">
 <meta http-equiv="refresh" content="0; url=/all-card/">
 </head><body><p><a href="/all-card/">カード一覧へ移動します</a></p></body></html>`);
 
@@ -1311,9 +1311,9 @@ writePage("site.webmanifest", JSON.stringify({
   background_color: "#f1ead9",
   theme_color: "#f59e0b",
   icons: [
-    { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
-    { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
-    { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png",
+    { src: "/icon-192.png?v=20261206-2", sizes: "192x192", type: "image/png" },
+    { src: "/icon-512.png?v=20261206-2", sizes: "512x512", type: "image/png" },
+    { src: "/icon-maskable-512.png?v=20261206-2", sizes: "512x512", type: "image/png",
       purpose: "maskable" },
   ],
 }, null, 2) + "\n");
