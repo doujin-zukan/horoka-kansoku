@@ -106,3 +106,9 @@ hBP01=814／hBP02=840／hBP03=874／hBP04=905／hBP05=964／hBP06=1004／hBP07=1
   - 対象: 全ページ head の favicon.ico／favicon.png／apple-touch-icon／site.webmanifest リンク、検索リダイレクトページの favicon.ico／apple-touch-icon、site.webmanifest 内 icons の src（icon-192／icon-512／icon-maskable-512）
   - 変更は scripts/generate_site.mjs のみ（日次生成でも維持される）
 - ローカル検証: 再生成（866ページ）で dist/index.html head と dist/site.webmanifest にバージョン付きURLを確認。アイコン実ファイル6点の MD5 は変更前と完全一致（中身は不変）
+
+## サイト名シグナル追加（2026-12-06）
+
+- Google検索結果でサイト名が本家ブログ名「黒うさぎの秘密のアトリエ」と表示される問題への対策。サブドメインごとにサイト名の手がかりが無かったため。
+- 生成器 `scripts/generate_site.mjs` の layout() の head に `<meta property="og:site_name" content="ホロカ買取＆販売価格観測所">` と WebSite JSON-LD（name=同名、url=https://horoka.kurousagi-investor.com/）を追加。全ページに反映（/search/ リダイレクトスタブ除く）。
+- ローカル再生成（866ページ）でトップページに両タグを確認済み。反映は次回デプロイ時。

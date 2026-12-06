@@ -448,6 +448,8 @@ function layout({ title, desc, path: p, body, active = "", mode = "card",
 <meta property="og:title" content="${esc(fullTitle)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="${SITE}">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"${SITE}","url":"${ORIGIN}/"}</script>
 <link rel="stylesheet" href="/style.css?v=20261206-3">
 <link rel="icon" href="/favicon.ico?v=20261206-2" sizes="any">
 <link rel="icon" type="image/png" href="/favicon.png?v=20261206-2">
