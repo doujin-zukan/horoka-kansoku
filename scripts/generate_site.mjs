@@ -422,8 +422,17 @@ function navHtml(active, mode) {
     ["compare", "/compare/", "比較"],
     ["mylist", "/mylist/", "マイリスト"],
   ];
+  // ユーティリティ/法務系はメニュー（サイドバー相当）に集約し、
+  // トップページ本体には出さない（2026-12-06 社長指示）。
+  const utilItems = [
+    ["/privacy/", "プライバシーポリシー"],
+    ["/contact/", "お問い合わせ"],
+    ["/pr/", "PR表記"],
+  ];
   const main = items.map(([k, href, label]) =>
     `<a href="${href}"${k === active ? ' class="active"' : ""}>${label}</a>`
+  ).join("") + utilItems.map(([href, label]) =>
+    `<a href="${href}">${label}</a>`
   ).join("");
   const icons = { home: "⌂", all: "▦", index: "↗", compare: "⇄", mylist: "★" };
   const bottom = items.map(([k, href, label]) =>
@@ -434,9 +443,18 @@ function navHtml(active, mode) {
 }
 
 function layout({ title, desc, path: p, body, active = "", mode = "card",
-                  extraHead = "" }) {
+                  extraHead = "", topPage = false }) {
   const fullTitle = title ? `${title} | ${SITE}` : SITE;
   const nav = navHtml(active, mode);
+  // トップページではフッターのユーティリティ系リンク（プライバシー/
+  // お問い合わせ）と連絡先メールを出さない。メニューから辿れる
+  // （2026-12-06 社長指示：トップに出すと見づらい）。
+  const footerNav = topPage
+    ? `<nav><a href="/about/">このサイトについて</a><a href="/chart-index/about/">指数の説明</a></nav>`
+    : `<nav><a href="/about/">このサイトについて</a><a href="/chart-index/about/">指数の説明</a><a href="/privacy/">プライバシーポリシー</a><a href="/contact/">お問い合わせ</a></nav>`;
+  const footerMail = topPage
+    ? ""
+    : `<p>お問い合わせ：<a href="mailto:a84@muse.ai">a84@muse.ai</a></p>\n`;
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -467,11 +485,10 @@ ${nav.toggle}
 ${ADSENSE_SLOT_HTML ? `<div class="ad-slot">${ADSENSE_SLOT_HTML}</div>\n` : ""}${body}
 </main>
 <footer><div class="inner">
-<nav><a href="/about/">このサイトについて</a><a href="/chart-index/about/">指数の説明</a><a href="/privacy/">プライバシーポリシー</a><a href="/contact/">お問い合わせ</a></nav>
+${footerNav}
 <p>価格データ出典：販売価格は<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>、買取目安は<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>、買取価格は<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>の公開価格を記録したものです。価格は記録時点のもので、現在の価格・在庫を保証しません。</p>
 <p>${SITE}は個人運営の非公式サイトです。ホロライブおよびホロライブ オフィシャルカードゲームの権利者とは関係ありません。カード画像は公式カードリスト（ホロライブ オフィシャルカードゲーム公式サイト）の画像を参照表示しています（一部のカードはカードラボの商品画像）。</p>
-<p>お問い合わせ：<a href="mailto:a84@muse.ai">a84@muse.ai</a></p>
-</div></footer>
+${footerMail}</div></footer>
 <nav class="bottom-nav">${nav.bottom}</nav>
 <script src="/assets/app.js?v=20261206-2"></script>
 </body>
@@ -684,9 +701,8 @@ ${fallers.length
   `<a class="chip rarity" href="/rarity/${slug(r)}/">${esc(r)}（${ms.length}）</a>`).join(" ")}</p>
 
 ${(RAKUTEN_GOODS.items || []).length ? `<h2>ホロカ関連商品</h2>
-<div class="hscroll hscroll-goods">${(RAKUTEN_GOODS.items || []).map((g) => goodsHtml(g)).join("")}</div>
-<p class="muted">PR：楽天市場へのリンク（アフィリエイト）を含みます。価格は${RAKUTEN_GOODS.checked_date || ""}時点の表示価格です。</p>` : ""}`,
-  { active: "home" });
+<div class="hscroll hscroll-goods">${(RAKUTEN_GOODS.items || []).map((g) => goodsHtml(g)).join("")}</div>` : ""}`,
+  { active: "home", topPage: true });
 
 // ---------- カード一覧 ----------
 page("all-card/index.html", "/all-card/", "カード一覧",
@@ -1245,6 +1261,16 @@ page("contact/index.html", "/contact/", "お問い合わせ",
 <p>価格データの誤り・掲載内容に関するご指摘は、出典元の価格と照合のうえ、次回以降の記録で修正します。価格は1日1回の記録のため、店舗の現在価格と異なる場合があります。あらかじめご了承ください。</p>
 <p>権利者様からの掲載に関するご連絡がありましたら、内容を確認のうえ速やかに対応いたします。</p>
 <p><a href="/about/">このサイトについて</a>／<a href="/">トップへ戻る</a></p>`);
+
+page("pr/index.html", "/pr/", "PR表記",
+  `${SITE}の広告・アフィリエイトプログラムに関する表記。`,
+  `<h1>PR表記</h1>
+<h2>広告について</h2>
+<p>当サイトでは、第三者配信の広告サービス（Google AdSense）を利用しています。広告配信事業者は、ユーザーの興味に応じた広告を表示するためにCookieを使用することがあります。Cookieを無効にする方法や広告設定については、Googleの広告設定ページをご確認ください。</p>
+<h2>アフィリエイトプログラムについて</h2>
+<p>当サイトの「関連商品」などの一部リンクには、楽天アフィリエイトのアフィリエイトリンクが含まれています。リンク先の商品価格・在庫状況は変動しますので、最新の情報は各販売ページでご確認ください。関連商品の価格は${RAKUTEN_GOODS.checked_date || ""}時点の表示価格です。</p>
+<h2>価格データとの関係</h2>
+<p>広告の掲載やアフィリエイトによる収益・手数料の有無が、当サイトが記録する価格データ・指数・買い時判定に影響することはありません。価格は出典元の公開価格をそのまま記録しています。</p>`);
 
 // ---------- クライアント用データ ----------
 const clientData = {
