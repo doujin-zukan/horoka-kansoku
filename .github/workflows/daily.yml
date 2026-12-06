@@ -28,7 +28,7 @@ jobs:
       - name: Install Pillow (for image self-hosting)
         run: pip install pillow
         
-        - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
 
