@@ -1,0 +1,69 @@
+# ホロカ買取＆販売価格観測所 構築STATUS
+
+サイト名：「ホロカ買取＆販売価格観測所」
+置き場所：未定（サブドメイン追加・FTP設定・デプロイは親側で並行対応。本書では仮に horoka.kurousagi-investor.com を ORIGIN として生成）
+調査レポート：~/workspace/rabuka-kansoku/research-horoka-20261206.md
+
+## フェーズ1（2026-12-06）
+
+- [x] 収集器 collect.py（ラブカ版を流用・ホロカ改修）
+  - パーサー単体検証OK（プローブHTML：hBP01販売115件／プロモ116件／2868からBOX・デッキ9件／買取hBP01 25件／PRICE BASE 378件）
+  - 買取カテゴリID特定済み（814〜1103ほか12カテゴリ）
+- [x] 初回収集（販売・買取・BOX）… 2026-12-06 完了
+  - 販売（カードラボ）: fetched 3,211 → unique 2,806種
+  - 買取価格（カードラボ買取）: fetched 1,171 → unique 1,121種
+  - 買取目安（PRICE BASE）: fetched 378 → unique 365種（価格記録293件）
+  - BOX・デッキ: 14種（BOX 6／ライブスタートデッキ 6／スタートデッキ 2）
+  - DB: cards 2,811種／prices 4,234行。data/kansoku.sql にダンプ済み
+- [x] box_list_prices.json（定価静的データ）
+  - 14種全てに定価付与（BOX ¥5,280／ライブスタートデッキ ¥990／スタートデッキ ¥1,980、分類不能ゼロ）
+- [x] 生成器 generate_site.mjs（ホロカ改修）
+  - サイト名・ORIGIN（仮: horoka.kurousagi-investor.com）・弾名マップ・レアリティ体系（SEC/OUR/UR/HR/SR/S/SY/OSR/RR/R/U/C/OC/P）・公開フィルタ（{SEC,OUR,UR,HR,SR,OSR} ∪ 現在価格5,000円以上）・ホロカ指数・横スライド・フッター出典（PRICE BASEホロカ表URL）まで改修済み。node --check OK
+  - アイコンはラブカの assets/icon を仮コピー済み。楽天関連商品は items 空（セクションは items がある時だけ表示する条件分岐を追加）
+  - ローカル生成確認済み：866ページ（公開カード801種／BOX 14／弾31／レアリティ8／指数構成100銘柄）。内部リンク切れ0。トップに横スライド2節・ホロカ指数・BOX定価表示・お問い合わせ mailto を確認。カード個別ページに3価格（販売／買取目安／買取価格）併記を確認
+- [x] GitHub リポジトリ doujin-zukan/horoka-kansoku … **作成済み・初回 push 完了（2026-12-06）**
+  - 当初は連携の create_repository が `403 Resource not accessible by integration` で作成不可だったが、リポジトリが用意されたため push を実施した
+  - 初回 push コミット：`a2e66fe0f1b6e2f74e1c660934cdc889ef567518`（main）
+  - push 済みファイル（14点）：.gitignore／scripts/box_list_prices.json／scripts/collect.py／scripts/db_io.py／scripts/deploy_ftp.py／scripts/generate_site.mjs／scripts/rakuten_goods.json／data/kansoku.sql／assets/icon/apple-touch-icon.png.b64／assets/icon/favicon.ico.b64／assets/icon/favicon.png.b64／assets/icon/icon-192.png.b64／assets/icon/icon-512.png.b64／assets/icon/icon-maskable-512.png.b64
+  - 読み戻し照合済み：scripts/generate_site.mjs（1e279116…）／scripts/collect.py（b0302f06…）／data/kansoku.sql（ebd270c6…）の blob SHA がローカルと一致
+  - push していないもの：site-build/dist（生成物）／data/raw／data/kansoku.db／scripts/__pycache__（.gitignore で除外、ラブカと同じ扱い）。adsense-code.html はラブカのリポジトリにも含まれていないため push 対象外とした
+  - 空リポジトリ初期化の際にプロバイダが生成した README.md がリポジトリに残っている（未編集）
+
+## 実地確認メモ（2026-12-06、収集器実装前のプローブ）
+
+- カードラボ販売の商品形式はラブカと同型：
+`名前hBP01-007 価格 円 (税込) 在庫数N枚／在庫なし`
+収録弾表記は `収録弾：ブースターパック「ブルーミングレディアンス」`。
+- 除去対象：`※プレイ用特価品※`（同一型番・同一レアリティで別出品）、`《開封済み》`（の前に付く場合あり → 行全体で判定する）。
+- 販売カテゴリID（c-labo-online.jp/product-list/<id>/0/normal）：
+hBP01=2869／hBP02=2945／hBP03=3022／hBP04=3092／hBP05=3173／hBP06=3266／hBP07=3328／hBP08=3414／hBP09=3495／hBP10=3634／hEB01=3479／
+hSD01=2870／hSD02=2946／hSD03=2947／hSD04=2948／hSD05=3027／hSD06=3028／hSD07=3029／hSD08=3166／hSD09=3167／hSD10=3234／hSD11=3235／hSD12=3315／hSD13=3316／hSD14-19=3365／hSD20=3554／hSD21=3555／
+hYS01=2871／プロモ=2983／新作予約・関連サプライ=2868（BOX・デッキ抽出用に巡回）
+- カードラボ買取のホロカカテゴリIDを特定済み（買取トップ→/page/67 のリンクから）：
+hBP01=814／hBP02=840／hBP03=874／hBP04=905／hBP05=964／hBP06=1004／hBP07=1039／hBP08=1076／hBP09=1103／hEB01=1093／hSD=815／プロモ=847。
+形式も同型：`名前型番 価格円 (税込) 募集数N枚／募集中`。
+- PRICE BASE：https://price-base.com/useful/hololive-kaitorilist2（pack-section 10弾分、形式はラブカ版パーサーと同型。metaは「レアリティ 型番」の順）。
+- 公式画像URLパターン（実在確認済み・200）：
+`https://hololive-official-cardgame.com/wp-content/images/cardlist/<型番接頭辞>/<型番>_<レアリティ>.png`
+例：hBP01/hBP01-007_SEC.png、hSD21/hSD21-001_OSR.png、hEB01/hEB01-002_SEC.png。
+- BOX：ブースター各弾カテゴリ内に `[新品ボックス]` が混在。売り切れBOXは一覧に価格自体が出ない（価格のあるものだけ記録する）。デッキ製品は 2868 に `[新品]…スタートデッキ…` 形式で並ぶ（サプライ等は除外）。
+- カード同定キーは「型番＋レアリティ」の複合キー（DBの code は `hBP01-007-SEC` 形式で保持）。
+- レアリティ体系：SEC／OUR／UR／HR／SR／S／SY／OSR／RR／R／U／C／OC／P。
+- 定価：ブースターBOX・EB BOX とも ¥5,280／通常スタートデッキ ¥1,980／ライブスタートデッキ ¥990／スタートエールセット ¥990（いずれも税込、調査レポート§4）。
+- アイコンは当面ラブカのものを仮流用（後で差し替え）。
+
+## フェーズ1 完了時点の残件・申し送り
+
+- デプロイ未実施：サブドメイン追加・FTPアカウント・GitHub Actions 日次ワークフロー（daily.yml）は親側／リポジトリ作成後に対応。ORIGIN は仮で horoka.kurousagi-investor.com。
+- **GitHub push 後の残件（2026-12-06）**：
+  1. `.github/workflows/daily.yml` の Web UI での作成待ち：完成形はローカルの `.github/workflows/daily.yml` に用意済み（連携の制約で push 不可のため Web UI で同内容を作成する）。ラブカ版からの変更点は cron を `45 19 * * *`（毎日04:45 JST、ラブカの04:30と分散）とし、timeout-minutes は 60。FTP_USER は Secrets 側の値（horoka@kurousagi-investor.com）で切り替える設計
+  2. FTPアカウント（horoka@kurousagi-investor.com）の作成（エックスサーバー側）
+  3. GitHub Secrets の登録：FTP_HOST（sv17044.xserver.jp）／FTP_USER（horoka@kurousagi-investor.com）／FTP_PASSWORD
+  4. 初回デプロイ（daily.yml 作成と Secrets 登録の後に workflow_dispatch で実施）
+  5. リポジトリの README.md はプロバイダ生成の初期文面のまま（必要なら後日ホロカ用に差し替え）
+- アイコンはラブカのものを仮流用中（後でホロカ用に差し替え）。
+- AdSense はラブカと同じ発行者・仮ユニットのまま（専用ユニットは未作成）。
+- 楽天関連商品（ホロカ関連商品欄）は未選定（items 空。欄自体は items が入れば自動表示）。
+- 公式画像URLの検証はサンプル検証のみ（SEC/OUR/UR/SR/OSR/S/OC は200を確認）。HR と P は公式フォルダに同名ファイルが無く403になるため、公式URLを組み立てずカードラボ画像にフォールバックするよう collect.py を修正済み（DB内の該当387件もカードラボ画像へ差し替え済み）。全件検証は未実施。
+- 売り切れBOXはカードラボ一覧に価格が出ないため未収録（価格が付いた時点で自動で入る）。現状BOXは価格のある14種のみ。
+- hBP10（グローリー・エコー）は予約受付中のためシングルは今後増える。
