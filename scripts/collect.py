@@ -929,15 +929,29 @@ def _fetch_working(candidates):
     return None, None, saw_status
 
 
-def selfhost_images(conn, today):
-    """公開カードと全BOXの画像を自前配信へ切り替える。
+def _url_status(url):
+    """URL の HTTP ステータスを返す。接続自体に失敗したら None
+    （一時的な障害とみなし、そのカードには触らない判断に使う）。"""
+    import subprocess
+    out = subprocess.run(
+        ["curl", "-sI", "-A", "Mozilla/5.0", "--max-time", "25",
+         "-o", "/dev/null", "-w", "%{http_code}", url],
+        capture_output=True, text=True).stdout.strip()
+    return int(out) if out.isdigit() and out != "000" else None
 
-    候補は公式カードリスト画像を優先し、次にカードラボの
-    スタンプ無しバリアント（保存済みURLのファイル名から組み立て、
-    取れない場合は「型番_レアリティ.png」の慣例ファイル名で推す）。
-    どの供給元からも取得できないカードは image_url を NULL にし、
-    NO IMAGE プレースホルダ表示に倒す（壊れた画像や他店の
-    SOLD OUT スタンプ画像を表示しないため）。
+
+def selfhost_images(conn, today):
+    """公開カードと全BOXのうち「表示されるのに画像が死んでいる」
+    ものだけを自前配信へ切り替える（2026-12-06 社長指示で範囲を
+    絞った：リモートURLが正常に返るカードには一切触らない）。
+
+    対象は、image_url が NULL のものと、リモートURLが非200を
+    返すものだけ。候補は公式カードリスト画像を優先し、次に
+    カードラボのスタンプ無しバリアント（保存済みURLのファイル名
+    から組み立て、取れない場合は「型番_レアリティ.png」の慣例
+    ファイル名で推す）。どの供給元からも取得できないカードは
+    image_url を NULL にし、NO IMAGE プレースホルダ表示に倒す
+    （壊れた画像や他店の SOLD OUT スタンプ画像を表示しないため）。
     Pillow が無い環境（GitHub Actions 等）では何もせずスキップする。
     """
     try:
@@ -946,8 +960,19 @@ def selfhost_images(conn, today):
         print("selfhost: Pillow not available, skipped", file=sys.stderr)
         return 0, 0
     targets = public_card_codes(conn)
-    stats = {"official": 0, "clabo": 0, "null": 0, "kept": 0, "error": 0}
+    stats = {"official": 0, "clabo": 0, "null": 0, "kept": 0,
+             "alive": 0, "error": 0}
     done = 0
+
+    def remote_alive(cur_url):
+        """リモートURLが正常なら True（触らない）、死んでいれば
+        False、判定不能（接続失敗）なら None を返す。"""
+        if not cur_url or not cur_url.startswith("http"):
+            return False
+        st = _url_status(cur_url)
+        if st is None:
+            return None
+        return st == 200
 
     def process(code, rarity, series, cur_url, table):
         model = code.rsplit("-", 1)[0] if table == "cards" else None
@@ -998,6 +1023,13 @@ def selfhost_images(conn, today):
                     CARD_IMG_DIR, image_slug(code) + ".jpg.b64")):
                 stats["kept"] += 1
                 continue
+        alive = remote_alive(url)
+        if alive:
+            stats["alive"] += 1
+            continue
+        if alive is None:
+            stats["error"] += 1
+            continue
         process(code, rarity, series, url, "cards")
         done += 1
         if done % 25 == 0:
@@ -1009,6 +1041,13 @@ def selfhost_images(conn, today):
                     CARD_IMG_DIR, image_slug(code) + ".jpg.b64")):
                 stats["kept"] += 1
                 continue
+        alive = remote_alive(url)
+        if alive:
+            stats["alive"] += 1
+            continue
+        if alive is None:
+            stats["error"] += 1
+            continue
         process(code, None, None, url, "boxes")
         done += 1
     conn.commit()
