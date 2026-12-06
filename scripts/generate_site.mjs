@@ -1,0 +1,1338 @@
+// ホロカ買取＆販売価格観測所 静的生成器
+// 構成は価格観測サイトの定番形（ホーム/カード一覧/指数/比較/マイリスト、
+// 通常・BOXの2モード）に寄せた自前実装。文言・デザインは自作。
+// 入力: data/kansoku.db / 出力: site-build/dist/
+import { DatabaseSync } from "node:sqlite";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const BASE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const DIST = path.join(BASE, "site-build", "dist");
+const SITE = "ホロカ買取＆販売価格観測所";
+const ORIGIN = "https://horoka.kurousagi-investor.com";
+
+// AdSense差し込み口: 既定値は仮でホロカ観測所のユニットを流用。
+// 環境変数 ADSENSE_CODE（head内）/ ADSENSE_SLOT_HTML（main冒頭）で
+// 上書き可能。"none" を指定すると無効化できる。
+const DEFAULT_ADSENSE_CODE =
+  `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9549524315892885" crossorigin="anonymous"></script>`;
+const DEFAULT_ADSENSE_SLOT_HTML =
+  `<!-- rabuka-top -->\n<ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-9549524315892885" data-ad-slot="9533069498" data-ad-format="auto" data-full-width-responsive="true"></ins>\n<script>(adsbygoogle = window.adsbygoogle || []).push({});</script>`;
+function adsenseEnv(name, fallback) {
+  const v = process.env[name];
+  if (v === "none") return "";
+  return v || fallback;
+}
+const ADSENSE_CODE = adsenseEnv("ADSENSE_CODE", DEFAULT_ADSENSE_CODE);
+const ADSENSE_SLOT_HTML =
+  adsenseEnv("ADSENSE_SLOT_HTML", DEFAULT_ADSENSE_SLOT_HTML);
+
+const PACK_NAMES = {
+  hbp01: "第1弾 ブルーミングレディアンス",
+  hbp02: "第2弾 クインテットスペクトラム",
+  hbp03: "第3弾 エリートスパーク",
+  hbp04: "第4弾 キュリアスユニバース",
+  hbp05: "第5弾 エンチャントレガリア",
+  hbp06: "第6弾 アヤカシヴァーミリオン",
+  hbp07: "第7弾 ディーヴァフィーバー",
+  hbp08: "第8弾 バウンサーバウンド",
+  hbp09: "第9弾 ボリュームヴォルテックス",
+  hbp10: "第10弾 グローリー・エコー",
+  heb01: "エクストラブースター サマー・ホログラム",
+};
+const SERIES_NAMES = {};
+const RARITY_ORDER = ["SEC", "OUR", "UR", "HR", "SR", "S", "SY", "OSR",
+  "RR", "R", "U", "C", "OC", "P"];
+const PUBLIC_RARITIES = new Set(["SEC", "OUR", "UR", "HR", "SR", "OSR"]);
+const INDEX_SIZE = 100; // ホロカ指数の構成銘柄数（販売価格上位）
+
+const db = new DatabaseSync(path.join(BASE, "data", "kansoku.db"),
+  { readOnly: true });
+const cards = db.prepare("SELECT * FROM cards").all();
+const boxRows = db.prepare("SELECT * FROM boxes").all();
+const priceRows = db.prepare(
+  "SELECT * FROM prices ORDER BY code, source, date").all();
+const runs = db.prepare("SELECT * FROM runs ORDER BY date").all();
+
+const today = new Date(Date.now() + 9 * 3600 * 1000)
+  .toISOString().slice(0, 10);
+const firstDate = runs.length ? runs[0].date : today;
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;",
+              "'": "&#39;" }[c]));
+}
+function yen(n) {
+  return n == null ? "—" : "¥" + n.toLocaleString("ja-JP");
+}
+function slug(code) {
+  return code.toLowerCase().replace(/!/g, "_").replace(/\+/g, "plus");
+}
+function packKey(card) {
+  return card.product;
+}
+function daysBetween(a, b) {
+  return Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+}
+function addDays(date, n) {
+  const d = new Date(Date.parse(date) + n * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+function dateRange(a, b) {
+  const out = [];
+  for (let d = a; d <= b; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+// ---------- 価格履歴の束ねと派生値 ----------
+const byCode = new Map();
+for (const c of cards) {
+  byCode.set(c.code, { ...c, hist: { clabo: [], pricebase: [], kaitori: [] } });
+}
+const boxesByCode = new Map();
+for (const b of boxRows) boxesByCode.set(b.code, { ...b, hist: [] });
+for (const p of priceRows) {
+  if (p.source === "clabo-box") {
+    const b = boxesByCode.get(p.code);
+    if (b) b.hist.push(p);
+  } else {
+    const c = byCode.get(p.code);
+    if (c && c.hist[p.source]) c.hist[p.source].push(p);
+  }
+}
+
+function latest(hist) {
+  return hist.length ? hist[hist.length - 1] : null;
+}
+// 変化記録方式のため、任意日の価格は「その日以前の最終記録」で引く
+function valueAt(hist, date) {
+  let v = null;
+  for (const h of hist) {
+    if (h.date <= date) v = h.price;
+    else break;
+  }
+  return v;
+}
+function changePct(hist, days) {
+  if (!hist.length) return null;
+  const cur = latest(hist).price;
+  const past = valueAt(hist, addDays(today, -days));
+  if (past == null || past === 0) return null;
+  if (hist[0].date > addDays(today, -days)) return null; // 観測期間不足
+  return (cur - past) / past * 100;
+}
+function weightedAvg(hist) {
+  if (!hist.length) return null;
+  let sum = 0, days = 0;
+  for (let i = 0; i < hist.length; i++) {
+    const end = i + 1 < hist.length ? hist[i + 1].date : today;
+    const d = Math.max(1, daysBetween(hist[i].date, end) +
+      (i + 1 === hist.length ? 1 : 0));
+    sum += hist[i].price * d;
+    days += d;
+  }
+  return Math.round(sum / days);
+}
+function judge(card) {
+  const src = card.hist.clabo.length ? "clabo" : "pricebase";
+  const hist = card.hist[src];
+  if (!hist.length) return { key: "none", label: "価格未取得", src };
+  const days = daysBetween(card.first_seen, today) + 1;
+  const cur = latest(hist).price;
+  const min = Math.min(...hist.map((h) => h.price));
+  if (days < 14) {
+    return { key: "pending", label: "観測中", src, days, cur, min,
+      reason: `観測${days}日目。買い時判定は観測14日経過後から表示します。` };
+  }
+  const dist = min > 0 ? (cur - min) / min * 100 : 0;
+  let key, label;
+  if (dist <= 5) { key = "buy"; label = "買い時（最安圏）"; }
+  else if (dist <= 15) { key = "fair"; label = "まずまず"; }
+  else if (dist <= 30) { key = "wait"; label = "様子見"; }
+  else { key = "high"; label = "高値圏"; }
+  return { key, label, src, days, cur, min, dist,
+    reason: `史上最安${yen(min)}との距離は+${dist.toFixed(1)}%です。` };
+}
+// 判定・変動の基準履歴（販売価格優先、無ければ買取目安）
+function baseHist(card) {
+  return card.hist.clabo.length ? card.hist.clabo : card.hist.pricebase;
+}
+
+for (const c of byCode.values()) {
+  c.sell = latest(c.hist.clabo);
+  c.buy = latest(c.hist.pricebase);
+  c.buyKaitori = latest(c.hist.kaitori);
+  c.judge = judge(c);
+  const bh = baseHist(c);
+  c.chg1 = changePct(bh, 1);
+  c.chg7 = changePct(bh, 7);
+  c.chg30 = changePct(bh, 30);
+  const curPrice = c.sell?.price ?? c.buy?.price ?? 0;
+  c.isPublic = PUBLIC_RARITIES.has(c.rarity) || curPrice >= 5000;
+  c.pack_key = packKey(c);
+}
+const pubs = [...byCode.values()].filter((c) => c.isPublic);
+
+// BOX・デッキの定価（メーカー希望小売価格・税込）は静的データで持つ。
+// 収集（collect.py）の対象外なので日次収集で消えることはない。
+// 出典・確認日は box_list_prices.json 内に記録。未確認の商品は載せない。
+const BOX_LIST_PRICES = (() => {
+  try {
+    const j = JSON.parse(fs.readFileSync(
+      path.join(BASE, "scripts", "box_list_prices.json"), "utf8"));
+    return j.prices || {};
+  } catch { return {}; }
+})();
+
+// ホロカ関連商品（楽天アフィリエイト）の静的厳選リスト。
+// 日次収集には組み込まない。価格は調査時点の楽天市場の表示価格。
+const RAKUTEN_GOODS = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(
+      path.join(BASE, "scripts", "rakuten_goods.json"), "utf8"));
+  } catch { return { items: [] }; }
+})();
+const aflLink = (itemUrl) => {
+  const id4 = RAKUTEN_GOODS.affiliate?.id4;
+  if (!id4) return itemUrl;
+  return "https://hb.afl.rakuten.co.jp/ichiba/" + id4 +
+    "/?pc=" + encodeURIComponent(itemUrl) + "&link_type=hybrid_url";
+};
+const goodsHtml = (g) => `<div class="card goods"><a href="${aflLink(g.url)}" target="_blank" rel="sponsored nofollow noopener"><img class="goods-img" src="${esc(g.img)}" alt="${esc(g.name)}" width="150" height="150" loading="lazy"><div class="name">${esc(g.name)}</div><div class="price-row"><span class="price">${yen(g.price)}</span></div><div class="muted">${esc(g.shop)}</div></a></div>`;
+
+const boxes = [...boxesByCode.values()].map((b) => ({
+  ...b,
+  listPrice: BOX_LIST_PRICES[b.code] ?? null,
+  cur: latest(b.hist),
+  chg1: changePct(b.hist, 1),
+  chg7: changePct(b.hist, 7),
+  chg30: changePct(b.hist, 30),
+})).sort((a, b) => (b.cur?.price ?? 0) - (a.cur?.price ?? 0));
+
+// 弾の表示名（bp系は固定マップ、それ以外は出典pack名の最頻値）
+const packGroups = new Map();
+for (const c of pubs) {
+  if (!packGroups.has(c.pack_key)) packGroups.set(c.pack_key, []);
+  packGroups.get(c.pack_key).push(c);
+}
+function packName(key, members) {
+  if (PACK_NAMES[key]) return PACK_NAMES[key];
+  const freq = new Map();
+  for (const m of members || []) {
+    if (m.pack) freq.set(m.pack, (freq.get(m.pack) || 0) + 1);
+  }
+  const top = [...freq.entries()].sort((a, b) => b[1] - a[1])[0];
+  return top ? top[0] : key.toUpperCase();
+}
+for (const c of pubs) c.pack_name = packName(c.pack_key, packGroups.get(c.pack_key));
+const packList = [...packGroups.entries()].map(([key, members]) => ({
+  key, members, name: packName(key, members),
+})).sort((a, b) => a.key.localeCompare(b.key));
+
+const rarityGroups = new Map();
+for (const c of pubs) {
+  if (!rarityGroups.has(c.rarity)) rarityGroups.set(c.rarity, []);
+  rarityGroups.get(c.rarity).push(c);
+}
+const rarityList = [...rarityGroups.entries()]
+  .sort((a, b) => RARITY_ORDER.indexOf(a[0]) - RARITY_ORDER.indexOf(b[0]));
+
+const recordDays = daysBetween(firstDate, today) + 1;
+const todayStored = runs.filter((r) => r.date === today)
+  .reduce((s, r) => s + r.stored, 0);
+
+// ---------- 指数 ----------
+// ホロカ指数: 基準日（観測開始日）の販売価格上位100種を固定バスケットとし、
+// 各銘柄の価格比（当日価格/基準日価格）の単純平均×100。基準日=100。
+function buildIndex(members) {
+  // members: [{code, hist, basePrice}]
+  const dates = dateRange(firstDate, today);
+  const series = dates.map((date) => {
+    let sum = 0, n = 0;
+    for (const m of members) {
+      const v = valueAt(m.hist, date);
+      if (v != null && m.basePrice > 0) { sum += v / m.basePrice; n++; }
+    }
+    return { date, value: n ? Math.round(sum / n * 10000) / 100 : null, n };
+  });
+  return series;
+}
+const indexMembers = [...byCode.values()]
+  .map((c) => ({ card: c, hist: c.hist.clabo,
+                 basePrice: valueAt(c.hist.clabo, firstDate) }))
+  .filter((m) => m.basePrice != null)
+  .sort((a, b) => b.basePrice - a.basePrice)
+  .slice(0, INDEX_SIZE);
+const indexSeries = buildIndex(indexMembers);
+const indexNow = latest(indexSeries.filter((s) => s.value != null));
+const indexPrev = indexSeries.length > 1
+  ? indexSeries[indexSeries.length - 2] : null;
+
+const boxIndexMembers = boxes
+  .map((b) => ({ box: b, hist: b.hist,
+                 basePrice: valueAt(b.hist, firstDate) }))
+  .filter((m) => m.basePrice != null);
+const boxIndexSeries = buildIndex(boxIndexMembers);
+const boxIndexNow = latest(boxIndexSeries.filter((s) => s.value != null));
+const boxIndexPrev = boxIndexSeries.length > 1
+  ? boxIndexSeries[boxIndexSeries.length - 2] : null;
+
+// ---------- レイアウト ----------
+const CSS = `
+*{box-sizing:border-box}
+body{margin:0;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans",Meiryo,sans-serif;color:#26221c;background:#f7f5f0;line-height:1.65}
+a{color:#b45309;text-decoration:none}
+a:hover{text-decoration:underline}
+header{background:#fff;border-bottom:1px solid #ece5d8;position:sticky;top:0;z-index:50}
+.header-inner{max-width:1080px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.site-title{font-size:19px;font-weight:800;color:#26221c;white-space:nowrap}
+.site-title a{color:#26221c}
+.site-title .accent{color:#d97706}
+nav.main{display:flex;gap:4px;flex-wrap:wrap}
+nav.main a{color:#44403c;font-size:14px;font-weight:600;padding:6px 12px;border-radius:999px}
+nav.main a:hover{background:#fef3c7;text-decoration:none}
+nav.main a.active{background:#f59e0b;color:#fff}
+.mode-toggle{margin-left:auto;display:flex;background:#f1ead9;border-radius:999px;padding:3px}
+.mode-toggle a{font-size:13px;font-weight:700;color:#78716c;padding:4px 16px;border-radius:999px}
+.mode-toggle a.active{background:#fff;color:#b45309;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+main{max-width:1080px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:24px;margin:6px 0 12px;line-height:1.4}
+h2{font-size:18px;margin:30px 0 12px;display:flex;align-items:center;gap:8px}
+h2::before{content:"";width:5px;height:20px;background:#f59e0b;border-radius:3px}
+.hero{background:linear-gradient(135deg,#fffbeb,#fff7ed);border:1px solid #fde68a;border-radius:16px;padding:26px 24px;margin-bottom:8px}
+.hero h1{font-size:28px;margin:0 0 8px}
+.hero p{margin:0;color:#57534e;max-width:720px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:20px}
+.stat{background:#fff;border:1px solid #f3e8cf;border-radius:12px;padding:12px 16px}
+.stat .num{font-size:24px;font-weight:800;color:#b45309;line-height:1.2}
+.stat .label{font-size:12px;color:#78716c}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(248px,1fr));gap:12px}
+.hscroll{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 16px;margin:0 -16px;padding:2px 16px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.hscroll::-webkit-scrollbar{display:none}
+.hscroll>.card{flex:none;scroll-snap-align:start}
+.hscroll-cards>.card{width:min(232px,60vw)}
+.hscroll-packs>.card{width:min(190px,52vw)}
+.hscroll-goods>.card{width:min(168px,44vw)}
+.goods a{text-decoration:none;color:inherit}
+.goods-img{width:100%;height:auto;aspect-ratio:1;object-fit:contain;border-radius:6px;background:#fff}
+.goods .name{font-size:.82rem;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.more-link{margin-left:auto;font-size:13px;font-weight:600;white-space:nowrap}
+.card{background:#fff;border:1px solid #ece5d8;border-radius:12px;padding:14px 16px;box-shadow:0 1px 3px rgba(60,45,10,.05)}
+.card .name{font-weight:700;font-size:15px;line-height:1.45}
+.card .code{font-size:11px;color:#a8a29e;font-family:monospace}
+.card-top{display:flex;gap:10px;align-items:flex-start}
+.card-main{min-width:0;flex:1}
+.thumb{width:54px;height:76px;object-fit:cover;border-radius:6px;background:#f3eee2;border:1px solid #f1ead9;flex:none}
+.thumb-l{width:80px;height:113px;object-fit:cover;border-radius:8px;background:#f3eee2;border:1px solid #f1ead9;flex:none}
+.thumb-s{width:32px;height:45px;object-fit:cover;border-radius:4px;background:#f3eee2;border:1px solid #f1ead9;vertical-align:middle;margin-right:8px}
+.thumb-xs{width:20px;height:28px;object-fit:cover;border-radius:3px;vertical-align:middle;margin-right:5px}
+.ph{display:inline-flex;align-items:center;justify-content:center;color:#b8ab8d;font-size:10px;text-align:center;line-height:1.3}
+.card-photo{width:190px;max-width:62vw;height:auto;border-radius:10px;border:1px solid #ece5d8;background:#f3eee2}
+span.card-photo.ph{height:268px;font-size:12px;vertical-align:top}
+.chip{display:inline-block;background:#fef3c7;color:#92400e;border-radius:999px;padding:1px 9px;font-size:11px;margin:5px 4px 0 0}
+.chip.rarity{background:#f59e0b;color:#fff;font-weight:700}
+.chip.series{background:#e7e5e4;color:#44403c}
+.price-row{display:flex;justify-content:space-between;align-items:baseline;margin-top:7px;font-size:13px;color:#57534e}
+.price-row b{font-size:17px;color:#26221c}
+.chg{font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;white-space:nowrap}
+.chg.up{background:#fee2e2;color:#b91c1c}
+.chg.down{background:#dbeafe;color:#1d4ed8}
+.chg.flat{background:#f5f5f4;color:#78716c}
+.badge{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:700;background:#e7e5e4;color:#44403c}
+.badge.buy{background:#dcfce7;color:#166534}
+.badge.fair{background:#fef9c3;color:#854d0e}
+.badge.wait{background:#ffedd5;color:#9a3412}
+.badge.high{background:#fee2e2;color:#991b1b}
+.rank-badge{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#e7e5e4;color:#44403c;font-weight:800;font-size:13px;margin-right:8px;vertical-align:middle}
+.rank-badge.r1{background:#f59e0b;color:#fff}
+.rank-badge.r2{background:#d6d3d1;color:#44403c}
+.rank-badge.r3{background:#fbbf24;color:#78350f}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:14px;border-radius:12px;overflow:hidden}
+th,td{border-bottom:1px solid #f1ead9;padding:8px 10px;text-align:left;vertical-align:middle}
+th{background:#fffbeb;font-size:12px;color:#78716c}
+.muted{color:#78716c;font-size:13px}
+.small{font-size:12px}
+.panel{background:#fff;border:1px solid #ece5d8;border-radius:12px;padding:16px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.controls input[type=search]{flex:1 1 240px;padding:10px 12px;font-size:16px;border:1px solid #ddd6c4;border-radius:10px;background:#fff}
+.controls select{padding:10px;font-size:14px;border:1px solid #ddd6c4;border-radius:10px;background:#fff}
+.btn{display:inline-block;background:#f59e0b;color:#fff;font-weight:700;border:none;border-radius:10px;padding:9px 18px;font-size:14px;cursor:pointer}
+.btn:hover{background:#d97706;text-decoration:none}
+.btn.ghost{background:#fff;color:#b45309;border:1px solid #f59e0b}
+.btn.mylist-on{background:#b45309}
+.big-price{font-size:30px;font-weight:800;line-height:1.2}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+footer{background:#fff;border-top:1px solid #ece5d8;padding:20px 16px 84px;font-size:12px;color:#78716c}
+footer .inner{max-width:1080px;margin:0 auto}
+footer nav{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
+.bottom-nav{display:none}
+.spark{display:block;margin-top:8px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#57534e;margin:6px 0}
+.legend .sw{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
+@media(max-width:720px){
+  .site-title{font-size:16px}
+  .hero h1{font-size:22px}
+  nav.main{display:none}
+  .mode-toggle{margin-left:auto}
+  footer{padding-bottom:96px}
+  .bottom-nav{display:flex;position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ece5d8;z-index:60;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .bottom-nav a{flex:1;text-align:center;font-size:11px;font-weight:700;color:#78716c;padding:6px 2px;border-radius:8px}
+  .bottom-nav a.active{color:#b45309;background:#fef3c7}
+  .bottom-nav a .ico{display:block;font-size:17px;line-height:1.2}
+}
+`;
+
+const APP_JS = `
+// マイリスト（localStorage）共通処理
+(function(){
+  var KEY = 'horoka-mylist';
+  function load(){ try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch(e){ return []; } }
+  function save(list){ try { localStorage.setItem(KEY, JSON.stringify(list)); } catch(e){} }
+  window.HorokaMylist = {
+    list: load,
+    has: function(code){ return load().indexOf(code) >= 0; },
+    toggle: function(code){
+      var list = load(); var i = list.indexOf(code);
+      if (i >= 0) list.splice(i,1); else list.push(code);
+      save(list); return i < 0;
+    }
+  };
+  function paint(btn){
+    var on = window.HorokaMylist.has(btn.getAttribute('data-mylist'));
+    btn.textContent = on ? '★ マイリスト登録済み' : '☆ マイリストに追加';
+    btn.classList.toggle('mylist-on', on);
+  }
+  document.querySelectorAll('[data-mylist]').forEach(function(btn){
+    paint(btn);
+    btn.addEventListener('click', function(){
+      window.HorokaMylist.toggle(btn.getAttribute('data-mylist'));
+      paint(btn);
+    });
+  });
+})();
+`;
+
+function navHtml(active, mode) {
+  const items = [
+    ["home", "/", "ホーム"],
+    ["all", "/all-card/", "カード一覧"],
+    ["index", "/chart-index/", "指数"],
+    ["compare", "/compare/", "比較"],
+    ["mylist", "/mylist/", "マイリスト"],
+  ];
+  const main = items.map(([k, href, label]) =>
+    `<a href="${href}"${k === active ? ' class="active"' : ""}>${label}</a>`
+  ).join("");
+  const icons = { home: "⌂", all: "▦", index: "↗", compare: "⇄", mylist: "★" };
+  const bottom = items.map(([k, href, label]) =>
+    `<a href="${href}"${k === active ? ' class="active"' : ""}><span class="ico">${icons[k]}</span>${label}</a>`
+  ).join("");
+  return { main, bottom,
+    toggle: `<div class="mode-toggle"><a href="/"${mode === "card" ? ' class="active"' : ""}>通常</a><a href="/box/"${mode === "box" ? ' class="active"' : ""}>BOX</a></div>` };
+}
+
+function layout({ title, desc, path: p, body, active = "", mode = "card",
+                  extraHead = "" }) {
+  const fullTitle = title ? `${title} | ${SITE}` : SITE;
+  const nav = navHtml(active, mode);
+  return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(fullTitle)}</title>
+<meta name="description" content="${esc(desc)}">
+<link rel="canonical" href="${ORIGIN}${p}">
+<meta property="og:title" content="${esc(fullTitle)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="/style.css?v=20261206-3">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta name="theme-color" content="#f59e0b">
+${extraHead}${ADSENSE_CODE ? ADSENSE_CODE + "\n" : ""}</head>
+<body>
+<header><div class="header-inner">
+<div class="site-title"><a href="/">ホロカ<span class="accent">買取＆販売価格</span>観測所</a></div>
+<nav class="main">${nav.main}</nav>
+${nav.toggle}
+</div></header>
+<main>
+${ADSENSE_SLOT_HTML ? `<div class="ad-slot">${ADSENSE_SLOT_HTML}</div>\n` : ""}${body}
+</main>
+<footer><div class="inner">
+<nav><a href="/about/">このサイトについて</a><a href="/chart-index/about/">指数の説明</a><a href="/privacy/">プライバシーポリシー</a><a href="/contact/">お問い合わせ</a></nav>
+<p>価格データ出典：販売価格は<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>、買取目安は<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>、買取価格は<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>の公開価格を記録したものです。価格は記録時点のもので、現在の価格・在庫を保証しません。</p>
+<p>${SITE}は個人運営の非公式サイトです。ホロライブおよびホロライブ オフィシャルカードゲームの権利者とは関係ありません。カード画像は公式カードリスト（ホロライブ オフィシャルカードゲーム公式サイト）の画像を参照表示しています（一部のカードはカードラボの商品画像）。</p>
+<p>お問い合わせ：<a href="mailto:a84@muse.ai">a84@muse.ai</a></p>
+</div></footer>
+<nav class="bottom-nav">${nav.bottom}</nav>
+<script src="/assets/app.js?v=20261206-2"></script>
+</body>
+</html>`;
+}
+
+// ---------- 表示ヘルパー ----------
+function chgBadge(pct, label = "") {
+  if (pct == null) return "";
+  const cls = pct > 0.05 ? "up" : pct < -0.05 ? "down" : "flat";
+  const arrow = pct > 0.05 ? "▲" : pct < -0.05 ? "▼" : "―";
+  const sign = pct > 0 ? "+" : "";
+  return `<span class="chg ${cls}">${label}${arrow}${sign}${pct.toFixed(1)}%</span>`;
+}
+function sparkline(hist, w = 200, h = 40, color = "#f59e0b") {
+  if (!hist.length) return "";
+  const dates = dateRange(hist[0].date, today);
+  const vals = dates.map((d) => valueAt(hist, d)).filter((v) => v != null);
+  if (vals.length < 2) {
+    return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><line x1="2" y1="${h / 2}" x2="${w - 2}" y2="${h / 2}" stroke="#e7e5e4" stroke-width="2" stroke-dasharray="4 4"/></svg>`;
+  }
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const span = max - min || 1;
+  const pts = vals.map((v, i) =>
+    `${(2 + i / (vals.length - 1) * (w - 4)).toFixed(1)},${(h - 3 - (v - min) / span * (h - 6)).toFixed(1)}`);
+  const up = vals[vals.length - 1] >= vals[0];
+  const stroke = color || (up ? "#dc2626" : "#2563eb");
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts.join(" ")}" fill="none" stroke="${stroke}" stroke-width="2"/></svg>`;
+}
+// サムネイルの表示サイズ（クラス→[幅, 高さ] px）。一覧内では全カード
+// 同一サイズに固定する。CSS の .thumb* 規則と同じ値を、width/height
+// 属性＋インライン style でも img に直接持たせる: 端末側に古い
+// style.css がキャッシュされていると外部CSSだけでは効かず、自然
+// サイズ（自前配信 452×630 等）がそのまま出て画面幅いっぱいに
+// 広がる事故が起きたため（2026-12-06 社長実機指摘）。基準サイズは
+// トップ高額ランキングの .thumb-l = 80×113（2位表示が正解と社長指定）。
+const THUMB_SIZE = {
+  thumb: [54, 76], "thumb-l": [80, 113],
+  "thumb-s": [32, 45], "thumb-xs": [20, 28],
+};
+function thumbHtml(item, cls = "thumb") {
+  const s = THUMB_SIZE[cls];
+  const sizeAttr = s
+    ? ` width="${s[0]}" height="${s[1]}" style="width:${s[0]}px;height:${s[1]}px;object-fit:cover"`
+    : "";
+  const phStyle = s
+    ? ` style="width:${s[0]}px;height:${s[1]}px;display:inline-flex;align-items:center;justify-content:center"`
+    : "";
+  if (item.image_url) {
+    return `<img class="${cls}" src="${esc(item.image_url)}" alt="${esc(item.name)}" loading="lazy"${sizeAttr}>`;
+  }
+  return `<span class="${cls} ph"${phStyle}>画像なし</span>`;
+}
+function cardHtml(c, rank = null, thumbCls = "thumb") {
+  const bh = baseHist(c);
+  return `<div class="card">
+<div class="card-top">${thumbHtml(c, thumbCls)}<div class="card-main">
+<div class="name">${rank != null ? `<span class="rank-badge${rank <= 3 ? " r" + rank : ""}">${rank}</span>` : ""}<a href="/card/${slug(c.code)}/">${esc(c.name)}</a></div>
+<div class="code">${esc(c.code)}</div>
+<span class="chip rarity">${esc(c.rarity)}</span><span class="chip">${esc(c.pack_name)}</span>
+</div></div>
+<div class="price-row"><span>販売価格</span><span><b>${c.sell ? yen(c.sell.price) : "—"}</b> ${chgBadge(c.chg1)}</span></div>
+<div class="price-row"><span>買取目安</span><b>${c.buy ? yen(c.buy.price) : "—"}</b></div>
+${sparkline(bh)}
+<div style="margin-top:8px"><span class="badge ${c.judge.key}">${esc(c.judge.label)}</span></div>
+</div>`;
+}
+function boxHtml(b, rank = null) {
+  return `<div class="card">
+<div class="card-top">${thumbHtml(b)}<div class="card-main">
+<div class="name">${rank != null ? `<span class="rank-badge${rank <= 3 ? " r" + rank : ""}">${rank}</span>` : ""}<a href="/box/${b.code}/">${esc(b.name)}</a></div>
+<div class="code">${esc(b.code)}</div>
+<span class="chip rarity">${esc(b.kind)}</span>
+</div></div>
+<div class="price-row"><span>販売価格</span><span><b>${b.cur ? yen(b.cur.price) : "—"}</b> ${chgBadge(b.chg1)}</span></div>
+${b.listPrice ? `<div class="price-row"><span>定価</span><b>${yen(b.listPrice)}</b></div>` : ""}
+<div class="price-row"><span>在庫</span><b>${b.cur?.stock == null ? "受付中" : b.cur.stock + "個"}</b></div>
+${sparkline(b.hist)}
+</div>`;
+}
+// 価格チャート（軸ラベル付き）。series: [{label,color,hist}]
+function priceChart(series, { height = 220 } = {}) {
+  const all = series.flatMap((s) => s.hist);
+  if (!all.length) return "";
+  const W = 880, H = height, PL = 74, PR = 12, PT = 12, PB = 26;
+  const t0 = Date.parse(firstDate);
+  const t1 = Math.max(Date.parse(today), t0 + 86400000);
+  const prices = all.map((h) => h.price);
+  let min = Math.min(...prices), max = Math.max(...prices);
+  if (min === max) { min = Math.floor(min * 0.9); max = Math.ceil(max * 1.1) || 1; }
+  const pad = (max - min) * 0.08;
+  min = Math.max(0, min - pad); max = max + pad;
+  const x = (d) => PL + (Date.parse(d) - t0) / (t1 - t0) * (W - PL - PR);
+  const y = (p) => PT + (1 - (p - min) / (max - min)) * (H - PT - PB);
+  const grid = [0, 0.5, 1].map((f) => {
+    const v = min + (max - min) * f;
+    return `<line x1="${PL}" y1="${y(v)}" x2="${W - PR}" y2="${y(v)}" stroke="#f1ead9"/><text x="${PL - 6}" y="${y(v) + 4}" font-size="11" fill="#a8a29e" text-anchor="end">${yen(Math.round(v))}</text>`;
+  }).join("");
+  const lines = series.filter((s) => s.hist.length).map((s) => {
+    const dates = dateRange(s.hist[0].date, today);
+    const pts = dates.map((d) => [d, valueAt(s.hist, d)])
+      .filter(([, v]) => v != null)
+      .map(([d, v]) => `${x(d).toFixed(1)},${y(v).toFixed(1)}`);
+    return `<polyline points="${pts.join(" ")}" fill="none" stroke="${s.color}" stroke-width="2.5"/>`;
+  }).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;background:#fff" role="img" aria-label="価格推移グラフ">
+${grid}${lines}
+<text x="${PL}" y="${H - 6}" font-size="11" fill="#a8a29e">${firstDate}</text>
+<text x="${W - PR}" y="${H - 6}" font-size="11" fill="#a8a29e" text-anchor="end">${today}</text>
+</svg>
+<div class="legend">${series.filter((s) => s.hist.length).map((s) =>
+  `<span><span class="sw" style="background:${s.color}"></span>${esc(s.label)}</span>`).join("")}</div>`;
+}
+// 指数チャート。series: [{date, value}]
+function indexChart(series, color = "#d97706") {
+  const pts0 = series.filter((s) => s.value != null);
+  if (!pts0.length) return "";
+  const W = 880, H = 240, PL = 56, PR = 12, PT = 12, PB = 26;
+  const t0 = Date.parse(firstDate);
+  const t1 = Math.max(Date.parse(today), t0 + 86400000);
+  let min = Math.min(...pts0.map((s) => s.value));
+  let max = Math.max(...pts0.map((s) => s.value));
+  if (min === max) { min -= 1; max += 1; }
+  const pad = (max - min) * 0.15;
+  min -= pad; max += pad;
+  const x = (d) => PL + (Date.parse(d) - t0) / (t1 - t0) * (W - PL - PR);
+  const y = (v) => PT + (1 - (v - min) / (max - min)) * (H - PT - PB);
+  const grid = [0, 0.5, 1].map((f) => {
+    const v = min + (max - min) * f;
+    return `<line x1="${PL}" y1="${y(v)}" x2="${W - PR}" y2="${y(v)}" stroke="#f1ead9"/><text x="${PL - 6}" y="${y(v) + 4}" font-size="11" fill="#a8a29e" text-anchor="end">${v.toFixed(1)}</text>`;
+  }).join("");
+  const pts = pts0.map((s) => `${x(s.date).toFixed(1)},${y(s.value).toFixed(1)}`);
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;background:#fff" role="img" aria-label="指数推移グラフ">
+${grid}
+<line x1="${PL}" y1="${y(100)}" x2="${W - PR}" y2="${y(100)}" stroke="#d6d3d1" stroke-dasharray="4 4"/>
+<polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="2.5"/>
+<text x="${PL}" y="${H - 6}" font-size="11" fill="#a8a29e">${firstDate}</text>
+<text x="${W - PR}" y="${H - 6}" font-size="11" fill="#a8a29e" text-anchor="end">${today}</text>
+</svg>`;
+}
+
+function writePage(relPath, html) {
+  const full = path.join(DIST, relPath);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, html);
+}
+const sitemapUrls = [];
+function page(relPath, urlPath, title, desc, body, opts = {}) {
+  writePage(relPath, layout({ title, desc, path: urlPath, body, ...opts }));
+  sitemapUrls.push(urlPath);
+}
+
+// ---------- トップ ----------
+const bySellDesc = [...pubs].sort((a, b) =>
+  (b.sell?.price ?? b.buy?.price ?? 0) - (a.sell?.price ?? a.buy?.price ?? 0));
+const byBuyDesc = [...pubs].sort((a, b) =>
+  (b.buy?.price ?? 0) - (a.buy?.price ?? 0));
+const byBuyKaitoriDesc = [...pubs].sort((a, b) =>
+  (b.buyKaitori?.price ?? 0) - (a.buyKaitori?.price ?? 0));
+const movers = pubs.filter((c) => c.chg1 != null && Math.abs(c.chg1) > 0.05);
+const risers = [...movers].sort((a, b) => b.chg1 - a.chg1).slice(0, 8);
+const fallers = [...movers].sort((a, b) => a.chg1 - b.chg1).slice(0, 8);
+const newest = [...pubs].sort((a, b) =>
+  b.first_seen.localeCompare(a.first_seen) ||
+  (b.sell?.price ?? 0) - (a.sell?.price ?? 0)).slice(0, 8);
+const indexChg = indexNow && indexPrev?.value
+  ? (indexNow.value - indexPrev.value) / indexPrev.value * 100 : null;
+
+page("index.html", "/", "",
+  `ホロカ（ホロライブ オフィシャルカードゲーム）の販売価格・買取目安を毎日記録。収録${pubs.length}種、価格指数・高騰下落ランキング・買い時判定。`,
+  `<div class="hero">
+<h1>最新のホロカ相場を、ひと目でチェック</h1>
+<p>ホロライブ オフィシャルカードゲーム（ホロカ）の販売価格と買取目安を毎日記録し、価格の推移・高騰下落トレンド・買い時をカード別に確認できます。記録は${firstDate}開始、現在${recordDays}日分です。</p>
+<div class="stats">
+<div class="stat"><div class="num">${pubs.length.toLocaleString()}</div><div class="label">収録カード（種）</div></div>
+<div class="stat"><div class="num">${todayStored.toLocaleString()}</div><div class="label">本日の変動記録（件）</div></div>
+<div class="stat"><div class="num">${indexNow ? indexNow.value.toFixed(2) : "—"}</div><div class="label">ホロカ指数 ${chgBadge(indexChg)}</div></div>
+<div class="stat"><div class="num">${boxes.length}</div><div class="label">収録BOX・デッキ（種）</div></div>
+<div class="stat"><div class="num">${recordDays}日</div><div class="label">観測日数（更新中）</div></div>
+</div>
+</div>
+
+<h2>高額ランキング（販売価格）</h2>
+<div class="cards">${bySellDesc.slice(0, 12).map((c, i) => cardHtml(c, i + 1, "thumb-l")).join("")}</div>
+<p><a href="/ranking/">高額ランキングをもっと見る →</a>　<a href="/all-card/">カード一覧で探す →</a></p>
+
+<h2>高騰トレンド（前日比）</h2>
+${risers.length
+    ? `<div class="cards">${risers.map((c, i) => cardHtml(c, i + 1)).join("")}</div>`
+    : `<div class="panel muted">観測${recordDays}日目のため、変動ランキングは価格の変化が記録され次第表示します（高騰・下落は履歴2日目以降に有効化）。</div>`}
+
+<h2>下落トレンド（前日比）</h2>
+${fallers.length
+    ? `<div class="cards">${fallers.map((c, i) => cardHtml(c, i + 1)).join("")}</div>`
+    : `<div class="panel muted">観測${recordDays}日目のため、変動ランキングは価格の変化が記録され次第表示します。</div>`}
+
+<h2>新着収録カード<a class="more-link" href="/all-card/">もっと見る</a></h2>
+<div class="hscroll hscroll-cards">${newest.map((c) => cardHtml(c)).join("")}</div>
+
+<h2>未開封BOX・デッキの相場</h2>
+<div class="cards">${boxes.slice(0, 6).map((b, i) => boxHtml(b, i + 1)).join("")}</div>
+<p><a href="/box/">BOX一覧を見る →</a>　<a href="/box/chart-index/">BOX指数 →</a></p>
+
+<h2>弾から探す</h2>
+<div class="hscroll hscroll-packs">${packList.map((p) =>
+  `<div class="card"><div class="name"><a href="/pack/${p.key}/">${esc(p.name)}</a></div><div class="muted">${p.members.length}種収録</div></div>`).join("")}</div>
+
+<h2>レアリティから探す</h2>
+<p>${rarityList.map(([r, ms]) =>
+  `<a class="chip rarity" href="/rarity/${slug(r)}/">${esc(r)}（${ms.length}）</a>`).join(" ")}</p>
+
+${(RAKUTEN_GOODS.items || []).length ? `<h2>ホロカ関連商品</h2>
+<div class="hscroll hscroll-goods">${(RAKUTEN_GOODS.items || []).map((g) => goodsHtml(g)).join("")}</div>
+<p class="muted">PR：楽天市場へのリンク（アフィリエイト）を含みます。価格は${RAKUTEN_GOODS.checked_date || ""}時点の表示価格です。</p>` : ""}`,
+  { active: "home" });
+
+// ---------- カード一覧 ----------
+page("all-card/index.html", "/all-card/", "カード一覧",
+  `ホロカ収録${pubs.length}種の販売価格・買取目安一覧。検索・弾/レアリティ絞り込み・価格/変動率ソート。`,
+  `<h1>カード一覧</h1>
+<p class="muted">上位レアリティ中心に${pubs.length}種を収録。価格は${today}時点の記録です。</p>
+<div class="controls">
+<input type="search" id="q" placeholder="カード名・型番で検索（例：星街すいせい / SEC / hbp01）" aria-label="カード検索">
+<select id="pack" aria-label="弾で絞り込み"><option value="">すべての弾</option>${packList.map((p) =>
+  `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join("")}</select>
+<select id="rarity" aria-label="レアリティで絞り込み"><option value="">すべてのレアリティ</option>${rarityList.map(([r]) =>
+  `<option value="${esc(r)}">${esc(r)}</option>`).join("")}</select>
+<select id="sort" aria-label="並び替え">
+<option value="sell-desc">販売価格が高い順</option>
+<option value="sell-asc">販売価格が安い順</option>
+<option value="buy-desc">買取目安が高い順</option>
+<option value="chg-desc">変動率（前日比）が高い順</option>
+<option value="chg-asc">変動率（前日比）が低い順</option>
+<option value="name">名前順</option>
+</select>
+</div>
+<p class="muted" id="count"></p>
+<div class="cards" id="results"></div>
+<p style="text-align:center;margin-top:18px"><button class="btn ghost" id="more" type="button">もっと見る</button></p>
+<script src="/assets/cards-data.js?v=20261206-2"></script>
+<script>
+(function(){
+  var DATA = window.HOROKA_DATA.cards;
+  var q = document.getElementById('q'), pack = document.getElementById('pack'),
+      rarity = document.getElementById('rarity'), sort = document.getElementById('sort'),
+      results = document.getElementById('results'), count = document.getElementById('count'),
+      more = document.getElementById('more');
+  var shown = 60, current = DATA;
+  function yen(n){ return n==null ? '—' : '¥' + n.toLocaleString('ja-JP'); }
+  function chg(p){
+    if (p==null) return '';
+    var cls = p>0.05?'up':p<-0.05?'down':'flat';
+    var arrow = p>0.05?'▲':p<-0.05?'▼':'―';
+    return '<span class="chg '+cls+'">'+arrow+(p>0?'+':'')+p.toFixed(1)+'%</span>';
+  }
+  function spark(hist){
+    if (!hist || hist.length<2) return '<svg class="spark" width="200" height="40" viewBox="0 0 200 40"><line x1="2" y1="20" x2="198" y2="20" stroke="#e7e5e4" stroke-width="2" stroke-dasharray="4 4"/></svg>';
+    var vals = hist.map(function(h){return h[1];});
+    var min = Math.min.apply(null,vals), max = Math.max.apply(null,vals), span = (max-min)||1;
+    var pts = vals.map(function(v,i){ return (2+i/(vals.length-1)*196).toFixed(1)+','+(37-(v-min)/span*34).toFixed(1); }).join(' ');
+    return '<svg class="spark" width="200" height="40" viewBox="0 0 200 40"><polyline points="'+pts+'" fill="none" stroke="#f59e0b" stroke-width="2"/></svg>';
+  }
+  function thumb(c){
+    return c.img ? '<img class="thumb" width="54" height="76" style="width:54px;height:76px;object-fit:cover" src="'+c.img+'" alt="" loading="lazy">'
+                 : '<span class="thumb ph" style="width:54px;height:76px;display:inline-flex;align-items:center;justify-content:center">画像なし</span>';
+  }
+  function render(){
+    count.textContent = current.length + '件';
+    results.innerHTML = current.slice(0, shown).map(function(c){
+      return '<div class="card"><div class="card-top">' + thumb(c) + '<div class="card-main">' +
+      '<div class="name"><a href="'+c.url+'">'+c.name+'</a></div>' +
+      '<div class="code">'+c.code+'</div>' +
+      '<span class="chip rarity">'+c.rarity+'</span><span class="chip">'+c.pack+'</span></div></div>' +
+      '<div class="price-row"><span>販売価格</span><span><b>'+yen(c.sell)+'</b> '+chg(c.chg1)+'</span></div>' +
+      '<div class="price-row"><span>買取目安</span><b>'+yen(c.buy)+'</b></div>' +
+      spark(c.hist) +
+      '<div style="margin-top:8px"><span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span></div></div>';
+    }).join('');
+    more.style.display = current.length > shown ? '' : 'none';
+  }
+  function apply(){
+    var s = q.value.trim().toLowerCase();
+    current = DATA.filter(function(c){
+      if (pack.value && c.packKey !== pack.value) return false;
+      if (rarity.value && c.rarity !== rarity.value) return false;
+      if (s && c.name.toLowerCase().indexOf(s)<0 && c.code.toLowerCase().indexOf(s)<0 &&
+          c.rarity.toLowerCase()!==s && c.pack.toLowerCase().indexOf(s)<0) return false;
+      return true;
+    });
+    var key = sort.value;
+    current.sort(function(a,b){
+      if (key==='sell-desc') return (b.sell??-1)-(a.sell??-1);
+      if (key==='sell-asc') return (a.sell??1e12)-(b.sell??1e12);
+      if (key==='buy-desc') return (b.buy??-1)-(a.buy??-1);
+      if (key==='chg-desc') return (b.chg1??-1e9)-(a.chg1??-1e9);
+      if (key==='chg-asc') return (a.chg1??1e9)-(b.chg1??1e9);
+      return a.name.localeCompare(b.name,'ja');
+    });
+    shown = 60;
+    render();
+  }
+  [q,pack,rarity,sort].forEach(function(el){ el.addEventListener('input', apply); el.addEventListener('change', apply); });
+  more.addEventListener('click', function(){ shown += 60; render(); });
+  apply();
+})();
+</script>`,
+  { active: "all" });
+
+// ---------- 指数 ----------
+function indexStats(series) {
+  const vals = series.filter((s) => s.value != null);
+  if (!vals.length) return "";
+  const cur = vals[vals.length - 1].value;
+  const chg = (days) => {
+    const past = vals.filter((s) => s.date <= addDays(today, -days)).pop();
+    if (!past || vals[0].date > addDays(today, -days)) return null;
+    return (cur - past.value) / past.value * 100;
+  };
+  return `<div class="stats">
+<div class="stat"><div class="num">${cur.toFixed(2)}</div><div class="label">現在値（${today}）</div></div>
+<div class="stat"><div class="num">${chgBadge(chg(1)) || "—"}</div><div class="label">前日比</div></div>
+<div class="stat"><div class="num">${chgBadge(chg(7)) || "—"}</div><div class="label">7日変動</div></div>
+<div class="stat"><div class="num">${chgBadge(chg(30)) || "—"}</div><div class="label">30日変動</div></div>
+</div>`;
+}
+
+page("chart-index/index.html", "/chart-index/", "ホロカ指数",
+  `ホロカ販売価格上位${INDEX_SIZE}種の価格指数。基準日${firstDate}=100。`,
+  `<h1>ホロカ指数</h1>
+<p class="muted">基準日（${firstDate}）の販売価格上位${indexMembers.length}種を固定バスケットとし、各カードの価格比の平均を指数化したものです。基準日＝100。<a href="/chart-index/about/">指数の定義・計算方法 →</a></p>
+${indexStats(indexSeries)}
+<div class="panel" style="margin-top:16px">${indexChart(indexSeries)}</div>
+<h2>構成銘柄（販売価格上位${indexMembers.length}種）</h2>
+<table><tr><th>カード</th><th>レアリティ</th><th>基準日価格</th><th>現在価格</th><th>価格比</th></tr>
+${indexMembers.map((m) => {
+    const cur = valueAt(m.hist, today);
+    const ratio = cur != null ? cur / m.basePrice : null;
+    return `<tr><td><a href="/card/${slug(m.card.code)}/">${esc(m.card.name)}</a><div class="code small muted">${esc(m.card.code)}</div></td><td>${esc(m.card.rarity)}</td><td>${yen(m.basePrice)}</td><td>${yen(cur)}</td><td>${ratio != null ? (ratio * 100).toFixed(1) : "—"}</td></tr>`;
+  }).join("")}
+</table>`,
+  { active: "index" });
+
+page("chart-index/about/index.html", "/chart-index/about/", "指数の説明",
+  "ホロカ指数とBOX指数の定義・計算方法・構成銘柄の選定基準。",
+  `<h1>指数の説明</h1>
+<h2>ホロカ指数とは</h2>
+<p>ホロカ指数は、ホロライブ オフィシャルカードゲームの高額カード全体の相場の動きをひとつの数字で表すための価格指数です。基準日（観測開始日の${firstDate}）を100とし、その後の価格変動を表します。</p>
+<h2>計算方法</h2>
+<ul>
+<li><b>構成銘柄</b>：基準日に販売価格（カードラボ）が記録されたカードのうち、価格上位${INDEX_SIZE}種。銘柄は固定し、途中で入れ替えません（新弾発売などの節目で見直す場合はこのページで告知します）。</li>
+<li><b>指数値</b>：各銘柄について「当日価格 ÷ 基準日価格」を求め、全銘柄で単純平均したものに100を掛けた値です。価格の高いカードも低いカードも同じ重みで効きます。</li>
+<li><b>価格の扱い</b>：価格は変化した日だけ記録するため、記録の無い日は前回記録の価格をその日の価格として扱います。在庫切れでも店舗に価格が残っている場合はその価格を使います。</li>
+<li><b>更新</b>：1日1回、価格記録と同時に再計算します。</li>
+</ul>
+<h2>BOX指数とは</h2>
+<p>BOX指数は、未開封BOX・デッキ全${boxes.length}種を構成銘柄とする同様の指数です。基準日＝100、各銘柄の価格比の単純平均で計算します。未開封品は定価近辺で価格が動きにくいため、指数も緩やかな動きになります。</p>
+<h2>注意</h2>
+<p>指数は相場の方向感をつかむための目安です。個別カードの売買判断は、各カードページの価格推移と買い時判定をあわせてご覧ください。価格データの出典は<a href="/about/">このサイトについて</a>をご覧ください。</p>`,
+  { active: "index" });
+
+// ---------- BOX ----------
+page("box/index.html", "/box/", "未開封BOX・デッキ相場",
+  `ホロカ未開封BOX・スタートデッキ全${boxes.length}種の販売価格一覧と価格推移。`,
+  `<h1>未開封BOX・デッキ相場</h1>
+<p class="muted">カードラボの販売価格を毎日記録しています。収録${boxes.length}種、記録は${firstDate}開始・現在${recordDays}日分。</p>
+<div class="stats">
+<div class="stat"><div class="num">${boxes.length}</div><div class="label">収録BOX・デッキ（種）</div></div>
+<div class="stat"><div class="num">${boxIndexNow ? boxIndexNow.value.toFixed(2) : "—"}</div><div class="label">BOX指数</div></div>
+<div class="stat"><div class="num">${recordDays}日</div><div class="label">観測日数（更新中）</div></div>
+</div>
+<p style="margin-top:14px"><a class="btn ghost" href="/box/chart-index/">BOX指数を見る →</a></p>
+<h2>BOX・デッキ一覧（価格の高い順）</h2>
+<div class="cards">${boxes.map((b, i) => boxHtml(b, i + 1)).join("")}</div>`,
+  { mode: "box" });
+
+page("box/chart-index/index.html", "/box/chart-index/", "BOX指数",
+  `ホロカ未開封BOX・デッキ全${boxes.length}種の価格指数。基準日${firstDate}=100。`,
+  `<h1>BOX指数</h1>
+<p class="muted">未開封BOX・デッキ全${boxIndexMembers.length}種を構成銘柄とし、各商品の価格比の平均を指数化したものです。基準日（${firstDate}）＝100。<a href="/chart-index/about/">指数の定義・計算方法 →</a></p>
+${indexStats(boxIndexSeries)}
+<div class="panel" style="margin-top:16px">${indexChart(boxIndexSeries, "#2563eb")}</div>
+<h2>構成銘柄</h2>
+<table><tr><th>商品</th><th>種別</th><th>基準日価格</th><th>現在価格</th><th>価格比</th></tr>
+${boxIndexMembers.map((m) => {
+    const cur = valueAt(m.hist, today);
+    const ratio = cur != null ? cur / m.basePrice : null;
+    return `<tr><td><a href="/box/${m.box.code}/">${esc(m.box.name)}</a></td><td>${esc(m.box.kind)}</td><td>${yen(m.basePrice)}</td><td>${yen(cur)}</td><td>${ratio != null ? (ratio * 100).toFixed(1) : "—"}</td></tr>`;
+  }).join("")}
+</table>`,
+  { mode: "box" });
+
+for (const b of boxes) {
+  const hist = b.hist;
+  const prices = hist.map((h) => h.price);
+  page(`box/${b.code}/index.html`, `/box/${b.code}/`,
+    `${b.name} の価格`,
+    `${b.name}（未開封${b.kind}）の販売価格と価格推移。`,
+    `<h1>${esc(b.name)}</h1>
+<p><span class="chip rarity">${esc(b.kind)}</span><span class="chip">未開封</span></p>
+<p>${thumbHtml(b, "card-photo")}</p>
+<div class="grid2">
+<div class="card"><div class="muted">販売価格（カードラボ）</div>
+<div class="big-price">${b.cur ? yen(b.cur.price) : "—"}</div>
+<div class="muted small">${b.cur ? `在庫 ${b.cur.stock == null ? "受付中" : b.cur.stock + "個"}／${b.cur.date}記録` : ""} ${chgBadge(b.chg1, "前日比 ")}</div></div>
+<div class="card"><div class="muted">統計</div>
+<div class="price-row"><span>最安</span><b>${prices.length ? yen(Math.min(...prices)) : "—"}</b></div>
+<div class="price-row"><span>最高</span><b>${prices.length ? yen(Math.max(...prices)) : "—"}</b></div>
+<div class="price-row"><span>日数加重平均</span><b>${yen(weightedAvg(hist))}</b></div>
+<div class="price-row"><span>7日変動</span><span>${chgBadge(b.chg7) || "—"}</span></div>
+<div class="price-row"><span>30日変動</span><span>${chgBadge(b.chg30) || "—"}</span></div>${b.listPrice ? `
+<div class="price-row"><span>定価（メーカー希望小売価格）</span><b>${yen(b.listPrice)}（税込）</b></div>
+<div class="price-row"><span>定価比</span><span>${chgBadge(b.cur ? (b.cur.price / b.listPrice - 1) * 100 : null) || "—"}</span></div>` : ""}</div>
+</div>
+<p style="margin-top:14px"><button class="btn ghost" type="button" data-mylist="${esc(b.code)}">☆ マイリストに追加</button>
+<a class="btn ghost" href="/box/">BOX一覧へ</a></p>
+<h2>販売価格の推移</h2>
+<div class="panel">${priceChart([{ label: "販売価格（カードラボ）", color: "#2563eb", hist }])}</div>
+<table><tr><th>記録日</th><th>価格</th><th>在庫</th></tr>
+${[...hist].reverse().map((h) =>
+  `<tr><td>${h.date}</td><td>${yen(h.price)}</td><td>${h.stock == null ? "受付中" : h.stock + "個"}</td></tr>`).join("")}
+</table>
+<p class="muted small">価格は変化した日だけ記録しています。記録の無い日は前回記録と同価格です。観測開始 ${b.first_seen}／最終確認 ${b.last_seen}。出典：<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>。</p>`,
+    { mode: "box" });
+}
+
+// ---------- 比較 ----------
+page("compare/index.html", "/compare/", "カード価格の比較",
+"ホロカのカードを最大4種選んで、価格推移を重ねて比較できます。",
+`<h1>カード価格の比較</h1>
+<p class="muted">カードを最大4種まで選ぶと、価格推移を重ねて描画します。初期値は販売価格（無いカードは買取目安）です。</p>
+<div class="controls">
+<input type="search" id="pick" list="cardlist" placeholder="カード名・型番で検索して追加" aria-label="比較するカードを追加">
+<datalist id="cardlist"></datalist>
+<select id="mode" aria-label="表示モード">
+<option value="index">指数化（開始日=100）</option>
+<option value="raw">実価格</option>
+</select>
+</div>
+<div id="chips" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
+<div class="panel"><svg id="chart" viewBox="0 0 880 320" style="width:100%;background:#fff" role="img" aria-label="比較チャート"></svg>
+<div class="legend" id="legend"></div></div>
+<div id="table" style="margin-top:16px"></div>
+<script src="/assets/cards-data.js?v=20261206-2"></script>
+<script>
+(function(){
+var DATA = window.HOROKA_DATA.cards;
+var byCode = {}; DATA.forEach(function(c){ byCode[c.code] = c;});
+var COLORS = ['#d97706','#2563eb','#dc2626','#059669'];
+var selected = [];
+var pick = document.getElementById('pick'), list = document.getElementById('cardlist'),
+mode = document.getElementById('mode'), chips = document.getElementById('chips'),
+chart = document.getElementById('chart'), legend = document.getElementById('legend'),
+table = document.getElementById('table');
+list.innerHTML = DATA.map(function(c){
+return '<option value="'+c.code+'">'+c.name+'</option>';
+}).join('');
+function yen(n){ return n==null? '—': '¥' + n.toLocaleString('ja-JP');}
+function add(code){
+if (!byCode[code] || selected.indexOf(code)>=0) return;
+if (selected.length>=4) selected.shift();
+selected.push(code); draw();
+}
+pick.addEventListener('change', function(){
+var v = pick.value.trim();
+if (byCode[v]) { add(v); pick.value=''; return;}
+var hit = DATA.filter(function(c){
+return c.name.indexOf(v)>=0 || c.code.toLowerCase()===v.toLowerCase();
+})[0];
+if (hit) { add(hit.code); pick.value='';}
+});
+mode.addEventListener('change', draw);
+function draw(){
+var params = new URLSearchParams(location.search);
+params.set('c', selected.join(','));
+history.replaceState(null,'','?'+params.toString());
+chips.innerHTML = selected.map(function(code,i){
+var c = byCode[code];
+return '<span class="chip" style="background:#fff;border:2px solid '+COLORS[i]+';color:#26221c;font-size:13px;padding:4px 12px">' +
+(c.img? '<img class="thumb-xs" width="20" height="28" style="width:20px;height:28px;object-fit:cover" src="'+c.img+'" alt="" loading="lazy">': '') +
+c.name+' <a href="#" data-remove="'+code+'" aria-label="外す">✕</a></span>';
+}).join('') || '<span class="muted">上の検索からカードを追加してください（例：高額カード同士の値動き比較）。</span>';
+chips.querySelectorAll('[data-remove]').forEach(function(a){
+a.addEventListener('click', function(e){
+e.preventDefault();
+selected = selected.filter(function(x){ return x!==a.getAttribute('data-remove');});
+draw();
+});
+});
+var W=880,H=320,PL=74,PR=12,PT=12,PB=26;
+if (!selected.length){ chart.innerHTML=''; legend.innerHTML=''; table.innerHTML=''; return;}
+var series = selected.map(function(code,i){
+var c = byCode[code];
+var hist = c.hist;
+var base = hist.length? hist[0][1]: 1;
+var pts = hist.map(function(h){
+return { d:h[0], v: mode.value==='index'? h[1]/base*100: h[1]};
+});
+return { c:c, color:COLORS[i], pts:pts};
+});
+var dates = series.flatMap(function(s){ return s.pts.map(function(p){return p.d;});}).sort();
+var t0 = Date.parse(dates[0]), t1 = Math.max(Date.parse(dates[dates.length-1]), t0+86400000);
+var vals = series.flatMap(function(s){ return s.pts.map(function(p){return p.v;});});
+var min = Math.min.apply(null,vals), max = Math.max.apply(null,vals);
+if (min===max){ min*=0.9; max*=1.1;}
+var pad = (max-min)*0.08; min-=pad; max+=pad;
+function X(d){ return PL + (Date.parse(d)-t0)/(t1-t0)*(W-PL-PR);}
+function Y(v){ return PT + (1-(v-min)/(max-min))*(H-PT-PB);}
+var fmt = mode.value==='index'? function(v){return v.toFixed(1);}: function(v){return yen(Math.round(v));};
+var svg = '';
+[0,0.5,1].forEach(function(f){
+var v = min+(max-min)*f;
+svg += '<line x1="'+PL+'" y1="'+Y(v)+'" x2="'+(W-PR)+'" y2="'+Y(v)+'" stroke="#f1ead9"/>' +
+'<text x="'+(PL-6)+'" y="'+(Y(v)+4)+'" font-size="11" fill="#a8a29e" text-anchor="end">'+fmt(v)+'</text>';
+});
+series.forEach(function(s){
+var pts = s.pts.map(function(p){ return X(p.d).toFixed(1)+','+Y(p.v).toFixed(1);}).join(' ');
+svg += '<polyline points="'+pts+'" fill="none" stroke="'+s.color+'" stroke-width="2.5"/>';
+});
+svg += '<text x="'+PL+'" y="'+(H-6)+'" font-size="11" fill="#a8a29e">'+dates[0]+'</text>' +
+'<text x="'+(W-PR)+'" y="'+(H-6)+'" font-size="11" fill="#a8a29e" text-anchor="end">'+dates[dates.length-1]+'</text>';
+chart.innerHTML = svg;
+legend.innerHTML = series.map(function(s){
+return '<span><span class="sw" style="background:'+s.color+'"></span>'+s.c.name+'</span>';
+}).join('');
+table.innerHTML = '<table><tr><th>カード</th><th>販売価格</th><th>買取目安</th><th>前日比</th><th>7日変動</th><th>判定</th></tr>' +
+selected.map(function(code){
+var c = byCode[code];
+function chg(p){ return p==null?'—':(p>0?'+':'')+p.toFixed(1)+'%';}
+return '<tr><td>'+(c.img? '<img class="thumb-s" width="32" height="45" style="width:32px;height:45px;object-fit:cover" src="'+c.img+'" alt="" loading="lazy">': '')+'<a href="'+c.url+'">'+c.name+'</a><div class="code small muted">'+c.code+'</div></td>' +
+'<td>'+yen(c.sell)+'</td><td>'+yen(c.buy)+'</td><td>'+chg(c.chg1)+'</td><td>'+chg(c.chg7)+'</td>' +
+'<td><span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span></td></tr>';
+}).join('') + '</table>';
+}
+var init = new URLSearchParams(location.search).get('c');
+if (init) init.split(',').forEach(function(code){ if (byCode[code] && selected.length<4) selected.push(code);});
+if (!selected.length) {
+DATA.slice().sort(function(a,b){ return (b.sell??0)-(a.sell??0);})
+.slice(0,2).forEach(function(c){ selected.push(c.code);});
+}
+draw();
+})();
+</script>`,
+{ active: "compare"});
+
+// ---------- マイリスト ----------
+page("mylist/index.html", "/mylist/", "マイリスト",
+"気になるホロカカード・BOXを登録して価格をまとめてチェック。",
+`<h1>マイリスト</h1>
+<p class="muted">カード・BOXページの「マイリストに追加」で登録した商品をここでまとめて確認できます。登録内容はこの端末のブラウザ内にだけ保存されます。</p>
+<div id="empty" class="panel muted" style="display:none">まだ登録がありません。<a href="/all-card/">カード一覧</a>や<a href="/box/">BOX一覧</a>から気になる商品を追加してください。</div>
+<div class="cards" id="results"></div>
+<script src="/assets/cards-data.js?v=20261206-2"></script>
+<script>
+(function(){
+var cards = {}; window.HOROKA_DATA.cards.forEach(function(c){ cards[c.code]=c;});
+var boxes = {}; window.HOROKA_DATA.boxes.forEach(function(b){ boxes[b.code]=b;});
+var results = document.getElementById('results'), empty = document.getElementById('empty');
+function yen(n){ return n==null? '—': '¥' + n.toLocaleString('ja-JP');}
+function chg(p){
+if (p==null) return '';
+var cls = p>0.05?'up':p<-0.05?'down':'flat';
+var arrow = p>0.05?'▲':p<-0.05?'▼':'―';
+return '<span class="chg '+cls+'">'+arrow+(p>0?'+':'')+p.toFixed(1)+'%</span>';
+}
+function thumb(x){
+return x.img ? '<img class="thumb" width="54" height="76" style="width:54px;height:76px;object-fit:cover" src="'+x.img+'" alt="" loading="lazy">'
+             : '<span class="thumb ph" style="width:54px;height:76px;display:inline-flex;align-items:center;justify-content:center">画像なし</span>';
+}
+function render(){
+var list = window.HorokaMylist.list();
+empty.style.display = list.length? 'none': '';
+results.innerHTML = list.map(function(code){
+if (cards[code]) {
+var c = cards[code];
+return '<div class="card"><div class="card-top">' + thumb(c) + '<div class="card-main">' +
+'<div class="name"><a href="'+c.url+'">'+c.name+'</a></div>' +
+'<div class="code">'+c.code+'</div>' +
+'<span class="chip rarity">'+c.rarity+'</span><span class="chip">'+c.pack+'</span></div></div>' +
+'<div class="price-row"><span>販売価格</span><span><b>'+yen(c.sell)+'</b> '+chg(c.chg1)+'</span></div>' +
+'<div class="price-row"><span>買取目安</span><b>'+yen(c.buy)+'</b></div>' +
+'<div style="margin-top:8px"><span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span> ' +
+'<button class="btn ghost" type="button" data-remove="'+code+'" style="padding:4px 12px;font-size:12px">外す</button></div></div>';
+}
+if (boxes[code]) {
+var b = boxes[code];
+return '<div class="card"><div class="card-top">' + thumb(b) + '<div class="card-main">' +
+'<div class="name"><a href="'+b.url+'">'+b.name+'</a></div>' +
+'<span class="chip rarity">'+b.kind+'</span></div></div>' +
+'<div class="price-row"><span>販売価格</span><span><b>'+yen(b.price)+'</b> '+chg(b.chg1)+'</span></div>' +
+'<div style="margin-top:8px"><button class="btn ghost" type="button" data-remove="'+code+'" style="padding:4px 12px;font-size:12px">外す</button></div></div>';
+}
+return '';
+}).join('');
+results.querySelectorAll('[data-remove]').forEach(function(btn){
+btn.addEventListener('click', function(){
+window.HorokaMylist.toggle(btn.getAttribute('data-remove'));
+render();
+});
+});
+}
+render();
+})();
+</script>`,
+{ active: "mylist"});
+
+// ---------- カード個別 ----------
+for (const c of pubs) {
+const j = c.judge;
+const srcLabel = j.src === "clabo"? "販売価格（カードラボ）": "買取目安（PRICE BASE）";
+const bh = baseHist(c);
+const prices = bh.map((h) => h.price);
+page(`card/${slug(c.code)}/index.html`, `/card/${slug(c.code)}/`,
+`${c.name}${c.code} の価格`,
+`${c.name}（${c.code}）の販売価格・買取目安と価格推移、買い時判定。`,
+`<h1>${esc(c.name)}</h1>
+<p><span class="chip rarity">${esc(c.rarity)}</span>
+<span class="chip">${esc(c.pack_name)}</span>
+${SERIES_NAMES[c.series]? `<span class="chip series">${esc(SERIES_NAMES[c.series])}</span>`: ""}
+<span class="chip">${esc(c.code)}</span></p>
+<p>${thumbHtml(c, "card-photo")}</p>
+<div class="grid2">
+<div class="card"><div class="muted">販売価格（カードラボ）</div>
+<div class="big-price">${c.sell? yen(c.sell.price): "—"}</div>
+<div class="muted small">${c.sell? `在庫 ${c.sell.stock?? "—"}枚／${c.sell.date}記録`: "価格未取得"} ${chgBadge(changePct(c.hist.clabo, 1), "前日比 ")}</div></div>
+<div class="card"><div class="muted">買取目安（PRICE BASE）</div>
+<div class="big-price">${c.buy? yen(c.buy.price): "—"}</div>
+<div class="muted small">${c.buy? `${c.buy.date}記録`: "価格表示なし"} ${chgBadge(changePct(c.hist.pricebase, 1), "前日比 ")}</div></div>
+<div class="card"><div class="muted">買取価格（カードラボ買取）</div>
+<div class="big-price">${c.buyKaitori? yen(c.buyKaitori.price): "—"}</div>
+<div class="muted small">${c.buyKaitori? `${c.buyKaitori.date}記録／募集 ${c.buyKaitori.stock == null? "受付中": c.buyKaitori.stock + "枚まで"}`: "価格表示なし"} ${chgBadge(changePct(c.hist.kaitori, 1), "前日比 ")}</div></div>
+<div class="card"><div class="muted">買い時判定（${srcLabel}ベース）</div>
+<div style="margin:8px 0"><span class="badge ${j.key}" style="font-size:16px;padding:3px 14px">${esc(j.label)}</span></div>
+<div class="muted small">${esc(j.reason || "")}</div></div>
+<div class="card"><div class="muted">統計（${srcLabel}）</div>
+<div class="price-row"><span>最安</span><b>${prices.length? yen(Math.min(...prices)): "—"}</b></div>
+<div class="price-row"><span>最高</span><b>${prices.length? yen(Math.max(...prices)): "—"}</b></div>
+<div class="price-row"><span>日数加重平均</span><b>${yen(weightedAvg(bh))}</b></div>
+<div class="price-row"><span>7日変動</span><span>${chgBadge(c.chg7) || "—"}</span></div>
+<div class="price-row"><span>30日変動</span><span>${chgBadge(c.chg30) || "—"}</span></div></div>
+</div>
+${(c.buy || c.buyKaitori)? `<p class="muted small" style="margin-top:10px">買取は出典ごとに併記しています。買取目安（PRICE BASE）は相場の目安、買取価格（カードラボ買取）はカードラボの買取店舗の公表価格です。販売価格（カードラボ）とは出典・性質が異なるため、買取側の価格が販売価格を上回る場合があります。</p>`: ""}
+<p style="margin-top:14px"><button class="btn ghost" type="button" data-mylist="${esc(c.code)}">☆ マイリストに追加</button>
+<a class="btn ghost" href="/compare/?c=${encodeURIComponent(c.code)}">他のカードと比較</a></p>
+<h2>価格推移</h2>
+<div class="panel">${priceChart([
+{ label: "販売価格（カードラボ）", color: "#d97706", hist: c.hist.clabo},
+{ label: "買取目安（PRICE BASE）", color: "#2563eb", hist: c.hist.pricebase},
+{ label: "買取価格（カードラボ買取）", color: "#059669", hist: c.hist.kaitori},
+])}</div>
+${c.hist.clabo.length? `<h2>販売価格の記録</h2>
+<table><tr><th>記録日</th><th>価格</th><th>在庫</th></tr>
+${[...c.hist.clabo].reverse().map((h) =>
+`<tr><td>${h.date}</td><td>${yen(h.price)}</td><td>${h.stock == null? "—": h.stock + "枚"}</td></tr>`).join("")}
+</table>`: ""}
+${c.hist.pricebase.length? `<h2>買取目安の記録（PRICE BASE）</h2>
+<table><tr><th>記録日</th><th>価格</th></tr>
+${[...c.hist.pricebase].reverse().map((h) =>
+`<tr><td>${h.date}</td><td>${yen(h.price)}</td></tr>`).join("")}
+</table>`: ""}
+${c.hist.kaitori.length? `<h2>買取価格の記録（カードラボ買取）</h2>
+<table><tr><th>記録日</th><th>価格</th><th>募集</th></tr>
+${[...c.hist.kaitori].reverse().map((h) =>
+`<tr><td>${h.date}</td><td>${yen(h.price)}</td><td>${h.stock == null? "受付中": h.stock + "枚まで"}</td></tr>`).join("")}
+</table>`: ""}
+<p class="muted small">価格は変化した日だけ記録しています。記録の無い日は前回記録と同価格です。観測開始 ${c.first_seen}／最終確認 ${c.last_seen}。出典：<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>（販売価格）、<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>（買取目安）、<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>（買取価格）。</p>`);
+}
+
+// ---------- ランキング ----------
+page("ranking/index.html", "/ranking/", "高額ランキング",
+"ホロカの販売価格・買取目安の高額ランキング。",
+`<h1>高額ランキング</h1>
+<h2>販売価格（カードラボ）</h2>
+<table><tr><th>順位</th><th>カード</th><th>レアリティ</th><th>販売価格</th><th>前日比</th><th>判定</th></tr>
+${bySellDesc.filter((c) => c.sell).slice(0, 100).map((c, i) =>
+`<tr><td><span class="rank-badge${i < 3? " r" + (i + 1): ""}">${i + 1}</span></td><td>${thumbHtml(c, "thumb-s")}<a href="/card/${slug(c.code)}/">${esc(c.name)}</a><div class="code small muted">${esc(c.code)}</div></td><td>${esc(c.rarity)}</td><td><b>${yen(c.sell.price)}</b></td><td>${chgBadge(c.chg1) || "—"}</td><td><span class="badge ${c.judge.key}">${esc(c.judge.label)}</span></td></tr>`).join("")}
+</table>
+<h2>買取目安（PRICE BASE）</h2>
+<table><tr><th>順位</th><th>カード</th><th>レアリティ</th><th>買取目安</th><th>判定</th></tr>
+${byBuyDesc.filter((c) => c.buy).slice(0, 100).map((c, i) =>
+`<tr><td><span class="rank-badge${i < 3? " r" + (i + 1): ""}">${i + 1}</span></td><td>${thumbHtml(c, "thumb-s")}<a href="/card/${slug(c.code)}/">${esc(c.name)}</a><div class="code small muted">${esc(c.code)}</div></td><td>${esc(c.rarity)}</td><td><b>${yen(c.buy.price)}</b></td><td><span class="badge ${c.judge.key}">${esc(c.judge.label)}</span></td></tr>`).join("")}
+</table>
+<h2>買取価格（カードラボ買取）</h2>
+<table><tr><th>順位</th><th>カード</th><th>レアリティ</th><th>買取価格</th><th>判定</th></tr>
+${byBuyKaitoriDesc.filter((c) => c.buyKaitori).slice(0, 100).map((c, i) =>
+`<tr><td><span class="rank-badge${i < 3? " r" + (i + 1): ""}">${i + 1}</span></td><td>${thumbHtml(c, "thumb-s")}<a href="/card/${slug(c.code)}/">${esc(c.name)}</a><div class="code small muted">${esc(c.code)}</div></td><td>${esc(c.rarity)}</td><td><b>${yen(c.buyKaitori.price)}</b></td><td><span class="badge ${c.judge.key}">${esc(c.judge.label)}</span></td></tr>`).join("")}
+</table>`);
+
+// ---------- 弾別・レアリティ別 ----------
+for (const p of packList) {
+const members = [...p.members].sort((a, b) =>
+(b.sell?.price?? b.buy?.price?? 0) - (a.sell?.price?? a.buy?.price?? 0));
+page(`pack/${p.key}/index.html`, `/pack/${p.key}/`, p.name,
+`${p.name}収録カードの販売価格・買取目安と価格推移。${members.length}種収録。`,
+`<h1>${esc(p.name)}</h1>
+<p class="muted">${members.length}種収録（上位レアリティ中心）。価格の高い順。</p>
+<div class="cards">${members.map((c, i) => cardHtml(c, i + 1)).join("")}</div>`);
+}
+for (const [r, members0] of rarityList) {
+const members = [...members0].sort((a, b) =>
+(b.sell?.price?? b.buy?.price?? 0) - (a.sell?.price?? a.buy?.price?? 0));
+page(`rarity/${slug(r)}/index.html`, `/rarity/${slug(r)}/`,
+`レアリティ ${r}`,
+`ホロカ ${r} の販売価格・買取目安と価格推移。${members.length}種収録。`,
+`<h1>レアリティ ${esc(r)}</h1>
+<p class="muted">${members.length}種収録。価格の高い順。</p>
+<div class="cards">${members.map((c, i) => cardHtml(c, i + 1)).join("")}</div>`);
+}
+
+// ---------- 旧検索URLはカード一覧へ ----------
+writePage("search/index.html", `<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>カード一覧 | ${SITE}</title>
+<link rel="canonical" href="${ORIGIN}/all-card/">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta http-equiv="refresh" content="0; url=/all-card/">
+</head><body><p><a href="/all-card/">カード一覧へ移動します</a></p></body></html>`);
+
+// ---------- about / privacy / contact ----------
+page("about/index.html", "/about/", "このサイトについて",
+  `${SITE}の観測方法、価格データの出典、買い時判定の仕組み。`,
+  `<h1>このサイトについて</h1>
+<h2>${SITE}とは</h2>
+<p>${SITE}は、ホロライブ オフィシャルカードゲーム（ホロカ）のカード価格を毎日記録し、価格の推移・高騰下落トレンド・買い時を判定する個人運営の非公式観測サイトです。記録は${firstDate}に開始し、現在${recordDays}日分、収録は上位レアリティ中心に${pubs.length}種＋未開封BOX・デッキ${boxes.length}種です。</p>
+<h2>できること</h2>
+<ul>
+<li><a href="/all-card/">カード一覧</a>：検索・弾/レアリティ絞り込み・価格/変動率ソート</li>
+<li><a href="/chart-index/">ホロカ指数</a>：高額カード全体の相場の動きを指数で表示（<a href="/chart-index/about/">定義</a>）</li>
+<li><a href="/box/">BOX相場</a>：未開封BOX・デッキの価格と<a href="/box/chart-index/">BOX指数</a></li>
+<li><a href="/compare/">比較</a>：最大4種のカードの価格推移を重ねて比較</li>
+<li><a href="/mylist/">マイリスト</a>：気になるカード・BOXを登録してまとめて確認（端末内保存）</li>
+</ul>
+<h2>価格データの出典</h2>
+<ul>
+<li><b>販売価格</b>：<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>のオンラインショップ公開価格</li>
+<li><b>カード画像</b>：カードラボの商品画像を参照表示しています</li>
+<li><b>買取目安</b>：<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>の高額買取目安表。実店舗の買取価格ではなく、相場の目安として表示しています。販売価格とは出典が異なるため、カードによっては買取目安が販売価格を上回る場合があります（公表値をそのまま記録しています）</li>
+<li><b>買取価格</b>：<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>の買取価格表。カードラボの買取店舗が公表する実際の買取価格です。買取目安（PRICE BASE）とあわせて、カードページに出典付きで併記しています</li>
+</ul>
+<p>価格は1日1回記録し、変化した日だけを履歴に残します。表示価格は記録時点のもので、現在の価格・在庫を保証するものではありません。購入・売却の際は各店舗の最新価格をご確認ください。</p>
+<h2>収録範囲</h2>
+<p>上位レアリティ（SEC/OUR/UR/HR/SR/OSRなど）を中心に収録しています。通常レアリティのカードは価格がほとんど動かないため、個別ページは作っていません。未開封BOX・スタートデッキは<a href="/box/">BOX相場</a>で別枠に記録しています。</p>
+<h2>買い時判定</h2>
+<ul>
+<li>観測14日未満のカードは「観測中」と表示し、判定は出しません。記録の短いカードは常に最安値になってしまうためです。</li>
+<li>判定は史上最安値との距離で決めます：最安から5%以内＝<b>買い時（最安圏）</b>／6〜15%＝<b>まずまず</b>／16〜30%＝<b>様子見</b>／31%以上＝<b>高値圏</b>。</li>
+<li>判定のベースは販売価格を優先し、販売価格が無いカードは買取目安で判定します（カードページに明記）。</li>
+</ul>
+<h2>免責</h2>
+<p>当サイトの情報は価格観測を目的としたもので、投資・売買の助言ではありません。カード画像は出典元（カードラボ）の商品画像を参照表示しています。ホロライブおよびカードゲームの権利者とは関係のない非公式サイトです。</p>`);
+
+page("privacy/index.html", "/privacy/", "プライバシーポリシー",
+  `${SITE}のプライバシーポリシー。`,
+  `<h1>プライバシーポリシー</h1>
+<h2>取得する情報</h2>
+<p>当サイトは、氏名・住所・メールアドレスなどの個人情報を取得するフォームを設置していません。マイリストの登録内容は、お使いのブラウザのローカルストレージにのみ保存され、当サイトのサーバーへ送信されることはありません。</p>
+<h2>Cookie・広告について</h2>
+<p>当サイトでは、将来的に第三者配信の広告サービス（Google AdSense等）を利用する場合があります。その際、広告配信事業者はユーザーの興味に応じた広告を表示するためにCookieを使用することがあります。Cookieを無効にする方法や広告設定については、Googleの広告設定ページをご確認ください。</p>
+<h2>アクセス解析について</h2>
+<p>現在、アクセス解析ツールは導入していません。導入する場合は本ページを更新します。</p>
+<h2>免責事項</h2>
+<p>当サイトに掲載する価格情報は、出典元の公開価格を記録したもので、正確性・最新性を保証するものではありません。当サイトの情報を利用して生じた損害について、運営者は責任を負いかねます。</p>
+<h2>著作権について</h2>
+<p>当サイトは非公式サイトであり、ホロライブおよびカードゲームの権利者とは関係ありません。カード名・商品名などの権利は各権利者に帰属します。カード画像は出典元の商品画像を参照表示しており、画像の権利も各権利者に帰属します。</p>`);
+
+page("contact/index.html", "/contact/", "お問い合わせ",
+  `${SITE}へのお問い合わせ。`,
+  `<h1>お問い合わせ</h1>
+<p>当サイトは個人運営のため、専用のお問い合わせフォームは設置していません。</p>
+<p>お問い合わせ：<a href="mailto:a84@muse.ai">a84@muse.ai</a></p>
+<p>価格データの誤り・掲載内容に関するご指摘は、出典元の価格と照合のうえ、次回以降の記録で修正します。価格は1日1回の記録のため、店舗の現在価格と異なる場合があります。あらかじめご了承ください。</p>
+<p>権利者様からの掲載に関するご連絡がありましたら、内容を確認のうえ速やかに対応いたします。</p>
+<p><a href="/about/">このサイトについて</a>／<a href="/">トップへ戻る</a></p>`);
+
+// ---------- クライアント用データ ----------
+const clientData = {
+  generated: today,
+  cards: pubs.map((c) => ({
+    code: c.code, name: c.name, rarity: c.rarity,
+    img: c.image_url ?? null,
+    pack: c.pack_name, packKey: c.pack_key,
+    sell: c.sell?.price ?? null, buy: c.buy?.price ?? null,
+    stock: c.sell?.stock ?? null,
+    chg1: c.chg1, chg7: c.chg7, chg30: c.chg30,
+    judgeKey: c.judge.key, judgeLabel: c.judge.label,
+    url: `/card/${slug(c.code)}/`,
+    hist: baseHist(c).map((h) => [h.date, h.price]),
+  })),
+  boxes: boxes.map((b) => ({
+    code: b.code, name: b.name, kind: b.kind,
+    img: b.image_url ?? null,
+    price: b.cur?.price ?? null, stock: b.cur?.stock ?? null,
+    chg1: b.chg1, chg7: b.chg7,
+    url: `/box/${b.code}/`,
+    hist: b.hist.map((h) => [h.date, h.price]),
+  })),
+};
+
+// ---------- その他ファイル ----------
+// 自前配信のカード画像を dist へ配置する。
+// 出典元に表面画像が無いカード向けに、公式カードリストの画像を
+// 自前サーバーから配信するためのもの（image_url が '/assets/%')。
+// リポジトリには GitHub のテキスト転送制約のため base64 形式
+// (assets/card-img/<slug>.jpg.b64) で同梱し、ここで .jpg に戻す。
+// 素の .jpg が置かれている場合はそのまま複写する。
+const CARD_IMG_SRC = path.join(BASE, "assets", "card-img");
+if (fs.existsSync(CARD_IMG_SRC)) {
+  const dst = path.join(DIST, "assets", "card-img");
+  fs.mkdirSync(dst, { recursive: true });
+  for (const fn of fs.readdirSync(CARD_IMG_SRC)) {
+    if (fn.endsWith(".jpg.b64")) {
+      const b64 = fs.readFileSync(path.join(CARD_IMG_SRC, fn), "utf8");
+      fs.writeFileSync(path.join(dst, fn.slice(0, -4)),
+        Buffer.from(b64.replace(/\s+/g, ""), "base64"));
+    } else if (fn.endsWith(".jpg")) {
+      fs.copyFileSync(path.join(CARD_IMG_SRC, fn), path.join(dst, fn));
+    }
+  }
+}
+// サイトアイコンを dist ルートへ配置する。
+// アイコンは当面ラブカ観測所のものを仮流用（assets/icon/*.b64）。後でホロカ用に差し替える。
+// リポジトリには card-img と同じ base64 形式 (assets/icon/<name>.b64)
+// で同梱し、ここで元のファイル名に戻す。
+const ICON_SRC = path.join(BASE, "assets", "icon");
+if (fs.existsSync(ICON_SRC)) {
+  for (const fn of fs.readdirSync(ICON_SRC)) {
+    if (fn.endsWith(".b64")) {
+      const b64 = fs.readFileSync(path.join(ICON_SRC, fn), "utf8");
+      fs.writeFileSync(path.join(DIST, fn.slice(0, -4)),
+        Buffer.from(b64.replace(/\s+/g, ""), "base64"));
+    }
+  }
+}
+writePage("site.webmanifest", JSON.stringify({
+  name: SITE,
+  short_name: "ホロカ観測所",
+  start_url: "/",
+  display: "standalone",
+  background_color: "#f1ead9",
+  theme_color: "#f59e0b",
+  icons: [
+    { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
+    { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png",
+      purpose: "maskable" },
+  ],
+}, null, 2) + "\n");
+writePage("style.css", CSS);
+writePage("assets/app.js", APP_JS);
+writePage("assets/cards-data.js",
+  "window.HOROKA_DATA = " + JSON.stringify(clientData) + ";\n");
+writePage("404.html", layout({
+  title: "ページが見つかりません", desc: "お探しのページは見つかりませんでした。",
+  path: "/404.html",
+  body: `<h1>ページが見つかりません</h1><p><a href="/">トップへ戻る</a>／<a href="/all-card/">カード一覧</a></p>`,
+}));
+writePage("robots.txt",
+  `User-agent: *\nAllow: /\nSitemap: ${ORIGIN}/sitemap.xml\n`);
+writePage("ads.txt",
+  "google.com, pub-9549524315892885, DIRECT, f08c47fec0942fa0\n");
+writePage("sitemap.xml",
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+  sitemapUrls.map((u) => `<url><loc>${ORIGIN}${u}</loc><lastmod>${today}</lastmod></url>`).join("\n") +
+  `\n</urlset>\n`);
+
+console.log(`generated: ${sitemapUrls.length} pages (cards=${pubs.length}, boxes=${boxes.length}, packs=${packList.length}, rarities=${rarityList.length}, indexMembers=${indexMembers.length}) -> ${DIST}`);
