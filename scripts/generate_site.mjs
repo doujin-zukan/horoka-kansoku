@@ -54,6 +54,13 @@ const boxRows = db.prepare("SELECT * FROM boxes").all();
 const priceRows = db.prepare(
   "SELECT * FROM prices ORDER BY code, source, date").all();
 const runs = db.prepare("SELECT * FROM runs ORDER BY date").all();
+// フリマ統計は後から追加したテーブルのため、旧DB（テーブル追加前）
+// でも生成が通るよう、無ければ空として扱う
+let furimaRows = [];
+try {
+  furimaRows = db.prepare(
+    "SELECT * FROM furima_stats ORDER BY code, date").all();
+} catch { furimaRows = []; }
 
 const today = new Date(Date.now() + 9 * 3600 * 1000)
   .toISOString().slice(0, 10);
@@ -89,7 +96,12 @@ function dateRange(a, b) {
 // ---------- 価格履歴の束ねと派生値 ----------
 const byCode = new Map();
 for (const c of cards) {
-  byCode.set(c.code, { ...c, hist: { clabo: [], pricebase: [], kaitori: [] } });
+  byCode.set(c.code, { ...c, hist: { clabo: [], pricebase: [], kaitori: [] },
+    fstats: [] });
+}
+for (const f of furimaRows) {
+  const c = byCode.get(f.code);
+  if (c) c.fstats.push(f);
 }
 const boxesByCode = new Map();
 for (const b of boxRows) boxesByCode.set(b.code, { ...b, hist: [] });
@@ -166,6 +178,7 @@ for (const c of byCode.values()) {
   c.sell = latest(c.hist.clabo);
   c.buy = latest(c.hist.pricebase);
   c.buyKaitori = latest(c.hist.kaitori);
+  c.furima = latest(c.fstats);
   c.judge = judge(c);
   const bh = baseHist(c);
   c.chg1 = changePct(bh, 1);
@@ -490,7 +503,7 @@ ${ADSENSE_SLOT_HTML ? `<div class="ad-slot">${ADSENSE_SLOT_HTML}</div>\n` : ""}$
 </main>
 <footer><div class="inner">
 ${footerNav}
-<p>価格データ出典：販売価格は<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>、買取目安は<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>、買取価格は<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>の公開価格を記録したものです。価格は記録時点のもので、現在の価格・在庫を保証しません。</p>
+<p>価格データ出典：販売価格は<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>、買取目安は<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>、買取価格は<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>の公開価格、フリマ相場は<a href="https://paypayfleamarket.yahoo.co.jp/" rel="nofollow">Yahoo!フリマ</a>の出品価格（対象は高額カードのみ）を記録したものです。価格は記録時点のもので、現在の価格・在庫を保証しません。</p>
 <p>${SITE}は個人運営の非公式サイトです。ホロライブおよびホロライブ オフィシャルカードゲームの権利者とは関係ありません。カード画像は公式カードリスト（ホロライブ オフィシャルカードゲーム公式サイト）の画像を参照表示しています（一部のカードはカードラボの商品画像）。</p>
 ${footerMail}</div></footer>
 <nav class="bottom-nav">${nav.bottom}</nav>
@@ -555,7 +568,7 @@ function cardHtml(c, rank = null, thumbCls = "thumb") {
 <span class="chip rarity">${esc(c.rarity)}</span><span class="chip">${esc(c.pack_name)}</span>
 </div></div>
 <div class="price-row"><span>販売価格</span><span><b>${c.sell ? yen(c.sell.price) : "—"}</b> ${chgBadge(c.chg1)}</span></div>
-<div class="price-row"><span>買取目安</span><b>${c.buy ? yen(c.buy.price) : "—"}</b></div>
+<div class="price-row"><span>${c.buy ? "買取目安" : c.buyKaitori ? "買取価格" : "買取目安"}</span><b>${yen(c.buy?.price ?? c.buyKaitori?.price ?? null)}</b></div>
 ${sparkline(bh)}
 <div style="margin-top:8px"><span class="badge ${c.judge.key}">${esc(c.judge.label)}</span></div>
 </div>`;
@@ -737,6 +750,10 @@ page("all-card/index.html", "/all-card/", "カード一覧",
       more = document.getElementById('more');
   var shown = 60, current = DATA;
   function yen(n){ return n==null ? '—' : '¥' + n.toLocaleString('ja-JP'); }
+  function buyRow(c){
+    var label = c.buy!=null ? '買取目安' : (c.buyK!=null ? '買取価格' : '買取目安');
+    return '<div class="price-row"><span>'+label+'</span><b>'+yen(c.buy!=null?c.buy:c.buyK)+'</b></div>';
+  }
   function chg(p){
     if (p==null) return '';
     var cls = p>0.05?'up':p<-0.05?'down':'flat';
@@ -762,7 +779,7 @@ page("all-card/index.html", "/all-card/", "カード一覧",
       '<div class="code">'+c.code+'</div>' +
       '<span class="chip rarity">'+c.rarity+'</span><span class="chip">'+c.pack+'</span></div></div>' +
       '<div class="price-row"><span>販売価格</span><span><b>'+yen(c.sell)+'</b> '+chg(c.chg1)+'</span></div>' +
-      '<div class="price-row"><span>買取目安</span><b>'+yen(c.buy)+'</b></div>' +
+      buyRow(c) +
       spark(c.hist) +
       '<div style="margin-top:8px"><span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span></div></div>';
     }).join('');
@@ -781,7 +798,7 @@ page("all-card/index.html", "/all-card/", "カード一覧",
     current.sort(function(a,b){
       if (key==='sell-desc') return (b.sell??-1)-(a.sell??-1);
       if (key==='sell-asc') return (a.sell??1e12)-(b.sell??1e12);
-      if (key==='buy-desc') return (b.buy??-1)-(a.buy??-1);
+      if (key==='buy-desc') return ((b.buy??b.buyK)??-1)-((a.buy??a.buyK)??-1);
       if (key==='chg-desc') return (b.chg1??-1e9)-(a.chg1??-1e9);
       if (key==='chg-asc') return (a.chg1??1e9)-(b.chg1??1e9);
       return a.name.localeCompare(b.name,'ja');
@@ -1012,12 +1029,12 @@ chart.innerHTML = svg;
 legend.innerHTML = series.map(function(s){
 return '<span><span class="sw" style="background:'+s.color+'"></span>'+s.c.name+'</span>';
 }).join('');
-table.innerHTML = '<table><tr><th>カード</th><th>販売価格</th><th>買取目安</th><th>前日比</th><th>7日変動</th><th>判定</th></tr>' +
+table.innerHTML = '<table><tr><th>カード</th><th>販売価格</th><th>買取目安／買取価格</th><th>前日比</th><th>7日変動</th><th>判定</th></tr>' +
 selected.map(function(code){
 var c = byCode[code];
 function chg(p){ return p==null?'—':(p>0?'+':'')+p.toFixed(1)+'%';}
 return '<tr><td>'+(c.img? '<img class="thumb-s" width="32" height="45" style="width:32px;height:45px;object-fit:cover" src="'+c.img+'" alt="" loading="lazy">': '')+'<a href="'+c.url+'">'+c.name+'</a><div class="code small muted">'+c.code+'</div></td>' +
-'<td>'+yen(c.sell)+'</td><td>'+yen(c.buy)+'</td><td>'+chg(c.chg1)+'</td><td>'+chg(c.chg7)+'</td>' +
+'<td>'+yen(c.sell)+'</td><td>'+yen(c.buy!=null?c.buy:c.buyK)+(c.buy==null&&c.buyK!=null?'<div class="small muted">買取価格</div>':'')+'</td><td>'+chg(c.chg1)+'</td><td>'+chg(c.chg7)+'</td>' +
 '<td><span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span></td></tr>';
 }).join('') + '</table>';
 }
@@ -1046,6 +1063,10 @@ var cards = {}; window.HOROKA_DATA.cards.forEach(function(c){ cards[c.code]=c;})
 var boxes = {}; window.HOROKA_DATA.boxes.forEach(function(b){ boxes[b.code]=b;});
 var results = document.getElementById('results'), empty = document.getElementById('empty');
 function yen(n){ return n==null? '—': '¥' + n.toLocaleString('ja-JP');}
+function buyRow(c){
+var label = c.buy!=null? '買取目安': (c.buyK!=null? '買取価格': '買取目安');
+return '<div class="price-row"><span>'+label+'</span><b>'+yen(c.buy!=null?c.buy:c.buyK)+'</b></div>';
+}
 function chg(p){
 if (p==null) return '';
 var cls = p>0.05?'up':p<-0.05?'down':'flat';
@@ -1067,7 +1088,7 @@ return '<div class="card"><div class="card-top">' + thumb(c) + '<div class="card
 '<div class="code">'+c.code+'</div>' +
 '<span class="chip rarity">'+c.rarity+'</span><span class="chip">'+c.pack+'</span></div></div>' +
 '<div class="price-row"><span>販売価格</span><span><b>'+yen(c.sell)+'</b> '+chg(c.chg1)+'</span></div>' +
-'<div class="price-row"><span>買取目安</span><b>'+yen(c.buy)+'</b></div>' +
+buyRow(c) +
 '<div style="margin-top:8px"><span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span> ' +
 '<button class="btn ghost" type="button" data-remove="'+code+'" style="padding:4px 12px;font-size:12px">外す</button></div></div>';
 }
@@ -1118,6 +1139,9 @@ ${SERIES_NAMES[c.series]? `<span class="chip series">${esc(SERIES_NAMES[c.series
 <div class="card"><div class="muted">買取価格（カードラボ買取）</div>
 <div class="big-price">${c.buyKaitori? yen(c.buyKaitori.price): "—"}</div>
 <div class="muted small">${c.buyKaitori? `${c.buyKaitori.date}記録／募集 ${c.buyKaitori.stock == null? "受付中": c.buyKaitori.stock + "枚まで"}`: "価格表示なし"} ${chgBadge(changePct(c.hist.kaitori, 1), "前日比 ")}</div></div>
+${c.fstats.length? `<div class="card"><div class="muted">フリマ相場（Yahoo!フリマ）</div>
+<div class="big-price">${c.furima && c.furima.count > 0? yen(c.furima.median): "—"}</div>
+<div class="muted small">${c.furima && c.furima.count > 0? `中央値／平均 ${yen(c.furima.mean)}／出品 ${c.furima.count}件／${c.furima.date}記録`: `出品なし（${c.furima? c.furima.date: ""}確認）`}</div></div>`: ""}
 <div class="card"><div class="muted">買い時判定（${srcLabel}ベース）</div>
 <div style="margin:8px 0"><span class="badge ${j.key}" style="font-size:16px;padding:3px 14px">${esc(j.label)}</span></div>
 <div class="muted small">${esc(j.reason || "")}</div></div>
@@ -1152,7 +1176,12 @@ ${c.hist.kaitori.length? `<h2>買取価格の記録（カードラボ買取）</
 ${[...c.hist.kaitori].reverse().map((h) =>
 `<tr><td>${h.date}</td><td>${yen(h.price)}</td><td>${h.stock == null? "受付中": h.stock + "枚まで"}</td></tr>`).join("")}
 </table>`: ""}
-<p class="muted small">価格は変化した日だけ記録しています。記録の無い日は前回記録と同価格です。観測開始 ${c.first_seen}／最終確認 ${c.last_seen}。出典：<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>（販売価格）、<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>（買取目安）、<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>（買取価格）。</p>`);
+${c.fstats.length? `<h2>フリマ相場の記録（Yahoo!フリマ）</h2>
+<table><tr><th>記録日</th><th>平均</th><th>中央値</th><th>出品数</th></tr>
+${[...c.fstats].reverse().map((h) =>
+`<tr><td>${h.date}</td><td>${h.count > 0? yen(h.mean): "—"}</td><td>${h.count > 0? yen(h.median): "—"}</td><td>${h.count}件</td></tr>`).join("")}
+</table>`: ""}
+<p class="muted small">価格は変化した日だけ記録しています。記録の無い日は前回記録と同価格です。観測開始 ${c.first_seen}／最終確認 ${c.last_seen}。出典：<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>（販売価格）、<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>（買取目安）、<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>（買取価格）${c.fstats.length? `、<a href="https://paypayfleamarket.yahoo.co.jp/" rel="nofollow">Yahoo!フリマ</a>（フリマ相場）`: ""}。</p>`);
 }
 
 // ---------- ランキング ----------
@@ -1226,6 +1255,7 @@ page("about/index.html", "/about/", "このサイトについて",
 <li><b>カード画像</b>：カードラボの商品画像を参照表示しています</li>
 <li><b>買取目安</b>：<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>の高額買取目安表。実店舗の買取価格ではなく、相場の目安として表示しています。販売価格とは出典が異なるため、カードによっては買取目安が販売価格を上回る場合があります（公表値をそのまま記録しています）</li>
 <li><b>買取価格</b>：<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>の買取価格表。カードラボの買取店舗が公表する実際の買取価格です。買取目安（PRICE BASE）とあわせて、カードページに出典付きで併記しています</li>
+<li><b>フリマ相場</b>：<a href="https://paypayfleamarket.yahoo.co.jp/" rel="nofollow">Yahoo!フリマ</a>の出品中価格の統計（平均・中央値・出品数）。現在価格10,000円以上の公開カードを対象に、タイトルに型番が明記された出品だけを同定して集計しています（セット売り・鑑定品は除く）</li>
 </ul>
 <p>価格は1日1回記録し、変化した日だけを履歴に残します。表示価格は記録時点のもので、現在の価格・在庫を保証するものではありません。購入・売却の際は各店舗の最新価格をご確認ください。</p>
 <h2>収録範囲</h2>
@@ -1280,6 +1310,7 @@ const clientData = {
     img: c.image_url ?? null,
     pack: c.pack_name, packKey: c.pack_key,
     sell: c.sell?.price ?? null, buy: c.buy?.price ?? null,
+    buyK: c.buyKaitori?.price ?? null,
     stock: c.sell?.stock ?? null,
     chg1: c.chg1, chg7: c.chg7, chg30: c.chg30,
     judgeKey: c.judge.key, judgeLabel: c.judge.label,
