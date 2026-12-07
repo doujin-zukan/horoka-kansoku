@@ -31,13 +31,24 @@ cards/boxes の last_seen は毎回更新する。
 で組み立てる（表面のみ）。パターンで組み立てられない型番
 （プロモ等）はカードラボ販売の商品画像URLにフォールバックする。
 
-公開セット（生成器の公開フィルタ: レアリティ集合 ∪ 現在価格
-5,000円以上）に該当するカードと BOX・デッキは、画像を自前配信に
-切り替える（selfhost ステップ、ラブカ観測所と同方式）：
-動作する画像（公式優先、次にカードラボのスタンプ無しバリアント）を
-取得して JPG 化し assets/card-img/<slug>.jpg.b64 に保存、
-image_url を '/assets/card-img/<slug>.jpg' に差し替える。
+公開セット（生成器の公開フィルタ: 出典をまたいで一度でも価格が
+付いたカード全て。2026-12-07 の金額しきい値廃止に合わせた）に
+該当するカードと BOX・デッキは、画像を自前配信に切り替える
+（selfhost ステップ、ラブカ観測所と同方式）：
+動作する画像（公式、カードラボ販売・買取のスタンプ無し最大
+バリアント、原画ファイルのうち最大のもの）を取得して JPG 化し
+assets/card-img/<slug>.jpg.b64 に保存、image_url を
+'/assets/card-img/<slug>.jpg' に差し替える。
 非公開カードは価格収集のみ従来どおりで、画像はリモートのまま。
+
+画質（2026-12-07 社長指摘）: カードラボ販売の一覧サムネイル
+（160px）や売り切れ時の詳細サムネイル（110px）しか保存されて
+おらず、カードページで拡大表示されて潰れていた。供給元が実際に
+配信する最大版は、販売の 600px バリアント（在庫時のみ・売り切れ
+はスタンプ版しか無い）、買取サイトの 600px バリアント（スタンプ
+無し）、公式 PNG（400×558）、原画ファイル直リンク。selfhost は
+候補を全部試して最大のものを保存し、既存の自前配信・リモートが
+小さい場合も大きい版が取れれば差し替える。
 """
 import argparse
 import binascii
@@ -825,9 +836,6 @@ def store_boxes(conn, rows, today):
 # image_url が '/assets/%' のものは store() 側でも絶対に上書きしない。
 
 CARD_IMG_DIR = os.path.join(BASE, "assets", "card-img")
-# 生成器 generate_site.mjs の PUBLIC_RARITIES と一致させること
-SELFHOST_RARITIES = {"SEC", "OUR", "UR", "HR", "SR", "OSR"}
-SELFHOST_PRICE_MIN = 5000
 
 
 def image_slug(code):
@@ -835,20 +843,14 @@ def image_slug(code):
 
 
 def public_card_codes(conn):
-    """生成器の公開フィルタ（レアリティ集合 ∪ 現在価格>=5000）を
-    DBから再現し、公開カードの code 集合を返す。
-    現在価格は生成器と同じく「最新の販売価格、無ければ買取目安」。"""
-    latest = {}
-    for code, source, price in conn.execute(
-            "SELECT code, source, price FROM prices ORDER BY date"):
-        latest[(code, source)] = price
+    """生成器の公開フィルタを DB から再現し、公開カードの code
+    集合を返す。生成器 (generate_site.mjs) の現行ルールは
+    「出典 (clabo/pricebase/kaitori) をまたいで一度でも価格が
+    付いたカードは全て公開」（2026-12-07 金額しきい値廃止）。"""
     out = set()
-    for code, rarity in conn.execute("SELECT code, rarity FROM cards"):
-        cur = latest.get((code, "clabo"))
-        if cur is None:
-            cur = latest.get((code, "pricebase"))
-        if rarity in SELFHOST_RARITIES or (cur or 0) >= SELFHOST_PRICE_MIN:
-            out.add(code)
+    for (code,) in conn.execute(
+            "SELECT DISTINCT code FROM prices WHERE price IS NOT NULL"):
+        out.add(code)
     return out
 
 
@@ -883,6 +885,35 @@ def clabo_variant_urls(name):
 
     return [build("600", "fit_height"), build("160", "f"),
             build("110", "fit_height")]
+
+
+def kaitori_variant_urls(name):
+    """カードラボ買取サイト (c-labo-kaitori.jp) の同一ファイル名に
+    対するスタンプ無しバリアント候補。買取側は「募集中」のため
+    SOLD OUT スタンプが無く、売り切れで販売側のクリーン 600px が
+    存在しないカードでも 600px が取得できる（2026-12-07 実測:
+    hOCG_059.png = 418×600。販売側は同名のクリーン版が 110px のみ）。
+    画像サーバのパスは販売側と違い /data/c-labo-kaitori/_/ 。
+    """
+    if not name:
+        return []
+
+    def build(size, fit):
+        raw = "%s\x00%s\x00\x00t\x00%s" % (name, size, fit)
+        return ("https://www.c-labo-kaitori.jp/data/c-labo-kaitori/_/"
+                + binascii.hexlify(raw.encode()).decode() + ".jpg")
+
+    return [build("600", "fit_height"), build("240", "fit_height")]
+
+
+def direct_image_url(name):
+    """カードラボ販売の原画ファイル直リンク。アップロードされた
+    原画そのもの（例: 400×559 PNG）。ファイルによっては買取側の
+    600px レンダリングより小さいこともあるため、候補の1つとして
+    実サイズで比較する。"""
+    if not name:
+        return None
+    return "https://www.c-labo-online.jp/data/c-labo/" + name
 
 
 def fetch_bytes(url):
@@ -928,9 +959,15 @@ def _save_selfhost(code, data):
         raise ValueError("image too small: %sx%s" % (im.width, im.height))
     if im.mode != "RGB":
         im = im.convert("RGB")
-    b64 = _encode_jpg_b64(im, 82)
+    # 供給元の最大版でも長辺 1000px を上限とする（現行の供給元は
+    # 最大でも 600px のため通常は発動しない安全弁）。
+    if max(im.size) > 1000:
+        r = 1000 / max(im.size)
+        im = im.resize((int(im.width * r), int(im.height * r)),
+                       Image.LANCZOS)
+    b64 = _encode_jpg_b64(im, 85)
     if len(b64) > B64_LIMIT:
-        for q in (78, 72, 66, 60):
+        for q in (80, 74, 68, 62):
             b64 = _encode_jpg_b64(im, q)
             if len(b64) <= B64_LIMIT:
                 break
@@ -947,6 +984,22 @@ def _save_selfhost(code, data):
     with open(path, "wb") as f:
         f.write(b64)
     return "/assets/card-img/%s.jpg" % image_slug(code)
+
+
+def _selfhost_file_size(code):
+    """保存済みの自前配信画像の (幅, 高さ)。読めなければ None。
+    格上げ判定（現在の表示サイズとの比較）に使う。"""
+    import base64
+    import io
+    from PIL import Image
+    path = os.path.join(CARD_IMG_DIR, image_slug(code) + ".jpg.b64")
+    try:
+        with open(path, "rb") as f:
+            data = base64.b64decode(f.read())
+        im = Image.open(io.BytesIO(data))
+        return im.size
+    except Exception:
+        return None
 
 
 def _fetch_working(candidates):
@@ -976,6 +1029,45 @@ def _fetch_working(candidates):
     return None, None, saw_status
 
 
+def _fetch_largest(candidates):
+    """候補URLを順に取得し、最も大きい（ピクセル数が最大の）画像の
+    (URL, バイト列, (幅, 高さ)) を返す。長辺 600px（供給元の最大
+    レンダリング）に達したら即終了する。全滅時は (None, None, None)
+    と、HTTP応答が1件でもあったかを saw_status で返す。
+    画像CDNへの配慮として各取得の間に短い間隔を空ける。"""
+    best = (None, None, None)
+    best_px = 0
+    saw_status = False
+    for url in candidates:
+        if not url:
+            continue
+        status, data = fetch_bytes(url)
+        if status:
+            saw_status = True
+        if status != 200 or not data:
+            time.sleep(0.3)
+            continue
+        try:
+            import io
+            from PIL import Image
+            im = Image.open(io.BytesIO(data))
+            im.load()
+            size = im.size
+        except Exception:
+            time.sleep(0.3)
+            continue
+        if size[0] < 50 or size[1] < 50:
+            time.sleep(0.3)
+            continue
+        if size[0] * size[1] > best_px:
+            best = (url, data, size)
+            best_px = size[0] * size[1]
+            if max(size) >= 600:
+                break
+        time.sleep(0.3)
+    return best[0], best[1], best[2], saw_status
+
+
 def _url_status(url):
     """URL の HTTP ステータスを返す。接続自体に失敗したら None
     （一時的な障害とみなし、そのカードには触らない判断に使う）。"""
@@ -988,17 +1080,22 @@ def _url_status(url):
 
 
 def selfhost_images(conn, today):
-    """公開カードと全BOXのうち「表示されるのに画像が死んでいる」
-    ものだけを自前配信へ切り替える（2026-12-06 社長指示で範囲を
-    絞った：リモートURLが正常に返るカードには一切触らない）。
+    """公開カードと全BOXの画像を自前配信へ切り替える。
 
-    対象は、image_url が NULL のものと、リモートURLが非200を
-    返すものだけ。候補は公式カードリスト画像を優先し、次に
-    カードラボのスタンプ無しバリアント（保存済みURLのファイル名
-    から組み立て、取れない場合は「型番_レアリティ.png」の慣例
-    ファイル名で推す）。どの供給元からも取得できないカードは
-    image_url を NULL にし、NO IMAGE プレースホルダ表示に倒す
-    （壊れた画像や他店の SOLD OUT スタンプ画像を表示しないため）。
+    対象は公開カード（生成器の現行ルール＝一度でも価格が付いた
+    カード）と全BOX。公式リモートが生きているカードは供給元の
+    最大版（400×558）なので触らない。それ以外は候補（公式 →
+    カードラボ買取600 → 販売600 → 原画直リンク → 販売160 →
+    買取240 → 販売110）を全部試し、最大のものを保存する。
+
+    2026-12-07 の画質修正で「格上げ」を追加した: 既に自前配信でも
+    長辺400px未満のものと、カードラボの一覧サムネイル（160px）を
+    表示しているものは、より大きい版が取得できれば差し替える
+    （差し替え先が無い場合は現状維持で、NULL化はしない）。
+    画像が NULL のものとリモートが死んでいるものは従来どおりで、
+    どの供給元からも取得できなければ NULL にして NO IMAGE
+    プレースホルダ表示に倒す（壊れた画像や他店の SOLD OUT
+    スタンプ画像を表示しないため）。
     Pillow が無い環境（GitHub Actions 等）では何もせずスキップする。
     """
     try:
@@ -1008,7 +1105,7 @@ def selfhost_images(conn, today):
         return 0, 0
     targets = public_card_codes(conn)
     stats = {"official": 0, "clabo": 0, "null": 0, "kept": 0,
-             "alive": 0, "error": 0}
+             "alive": 0, "error": 0, "upgraded": 0}
     done = 0
 
     def remote_alive(cur_url):
@@ -1021,37 +1118,62 @@ def selfhost_images(conn, today):
             return None
         return st == 200
 
-    def process(code, rarity, series, cur_url, table):
+    def best_image(code, rarity, series, cur_url, table):
+        """候補を全部試し、最大の画像の (URL, バイト列, (幅, 高さ),
+        HTTP応答を見たか) を返す。"""
         model = code.rsplit("-", 1)[0] if table == "cards" else None
+        name = None
+        if cur_url and "c-labo" in cur_url:
+            name = decoded_image_name(cur_url)
+        if not name and table == "cards" and model and rarity:
+            name = "product/%s_%s.png" % (model, rarity)
         candidates = []
+        if cur_url and "hololive-official" in cur_url:
+            candidates.append(cur_url)
         official = official_candidate_url(series, model, rarity) \
             if table == "cards" else None
-        if official:
+        if official and official not in candidates:
             candidates.append(official)
-        if cur_url and "hololive-official" in cur_url \
-                and cur_url not in candidates:
-            candidates.insert(0, cur_url)
-        variants = []
-        if cur_url and "c-labo-online" in cur_url:
-            variants = clabo_variant_urls(decoded_image_name(cur_url))
-        if not variants and table == "cards" and model and rarity:
-            variants = clabo_variant_urls(
-                "product/%s_%s.png" % (model, rarity))
-        candidates += [v for v in variants if v not in candidates]
-        url, data, saw = _fetch_working(candidates)
+        kv = kaitori_variant_urls(name) if table == "cards" else []
+        cv = clabo_variant_urls(name)
+        ordered = []
+        if kv:
+            ordered.append(kv[0])           # 買取 600（スタンプ無し）
+        if cv:
+            ordered.append(cv[0])           # 販売 600（在庫時のみ）
+        d = direct_image_url(name)
+        if d:
+            ordered.append(d)               # 原画直リンク
+        if len(cv) > 1:
+            ordered.append(cv[1])           # 販売 160（一覧）
+        if len(kv) > 1:
+            ordered.append(kv[1])           # 買取 240
+        if len(cv) > 2:
+            ordered.append(cv[2])           # 販売 110（売り切れ時）
+        candidates += [u for u in ordered if u not in candidates]
+        return _fetch_largest(candidates)
+
+    def save(code, url, data, table):
+        try:
+            new_path = _save_selfhost(code, data)
+        except Exception as e:
+            print("selfhost: save failed %s (%s)" % (code, e),
+                  file=sys.stderr)
+            stats["error"] += 1
+            return False
+        conn.execute(
+            "UPDATE %s SET image_url = ? WHERE code = ?" % table,
+            (new_path, code))
+        stats["official" if "hololive-official" in url
+              else "clabo"] += 1
+        return True
+
+    def process_dead(code, rarity, series, cur_url, table):
+        """画像が無い／死んでいるものの付け替え。全滅なら NULL化。"""
+        url, data, size, saw = best_image(
+            code, rarity, series, cur_url, table)
         if url is not None:
-            try:
-                new_path = _save_selfhost(code, data)
-            except Exception as e:
-                print("selfhost: save failed %s (%s)" % (code, e),
-                      file=sys.stderr)
-                stats["error"] += 1
-                return
-            conn.execute(
-                "UPDATE %s SET image_url = ? WHERE code = ?" % table,
-                (new_path, code))
-            stats["official" if "hololive-official" in url
-                  else "clabo"] += 1
+            save(code, url, data, table)
         elif saw:
             conn.execute(
                 "UPDATE %s SET image_url = NULL WHERE code = ?" % table,
@@ -1060,16 +1182,44 @@ def selfhost_images(conn, today):
         else:
             stats["error"] += 1
 
+    def process_upgrade(code, rarity, series, cur_url, table, cur_long):
+        """小さい画像の格上げ。大きい版が無ければ現状維持。"""
+        url, data, size, saw = best_image(
+            code, rarity, series, cur_url, table)
+        if url is not None and max(size) > cur_long:
+            if save(code, url, data, table):
+                stats["upgraded"] += 1
+        else:
+            stats["kept"] += 1
+
     rows = conn.execute(
         "SELECT code, rarity, series, image_url FROM cards").fetchall()
     for code, rarity, series, url in rows:
         if code not in targets:
             continue
         if url and url.startswith("/assets/"):
-            if os.path.exists(os.path.join(
-                    CARD_IMG_DIR, image_slug(code) + ".jpg.b64")):
-                stats["kept"] += 1
+            size = _selfhost_file_size(code)
+            if size is not None:
+                if max(size) >= 400:
+                    stats["kept"] += 1
+                    continue
+                process_upgrade(code, rarity, series, url, "cards",
+                                max(size))
+                done += 1
+                if done % 25 == 0:
+                    conn.commit()
                 continue
+        if url and "c-labo" in url:
+            # 一覧サムネイル（/_/=160px）を表示中なら格上げを試す。
+            # 原画直リンクは供給元最大なので触らない。
+            if "/_/" in url:
+                process_upgrade(code, rarity, series, url, "cards", 160)
+                done += 1
+                if done % 25 == 0:
+                    conn.commit()
+            else:
+                stats["kept"] += 1
+            continue
         alive = remote_alive(url)
         if alive:
             stats["alive"] += 1
@@ -1077,17 +1227,26 @@ def selfhost_images(conn, today):
         if alive is None:
             stats["error"] += 1
             continue
-        process(code, rarity, series, url, "cards")
+        process_dead(code, rarity, series, url, "cards")
         done += 1
         if done % 25 == 0:
             conn.commit()
     for code, url in conn.execute(
             "SELECT code, image_url FROM boxes").fetchall():
         if url and url.startswith("/assets/"):
-            if os.path.exists(os.path.join(
-                    CARD_IMG_DIR, image_slug(code) + ".jpg.b64")):
-                stats["kept"] += 1
+            size = _selfhost_file_size(code)
+            if size is not None:
+                if max(size) >= 400:
+                    stats["kept"] += 1
+                    continue
+                process_upgrade(code, None, None, url, "boxes",
+                                max(size))
+                done += 1
                 continue
+        if url and "c-labo" in url and "/_/" in url:
+            process_upgrade(code, None, None, url, "boxes", 160)
+            done += 1
+            continue
         alive = remote_alive(url)
         if alive:
             stats["alive"] += 1
@@ -1095,7 +1254,7 @@ def selfhost_images(conn, today):
         if alive is None:
             stats["error"] += 1
             continue
-        process(code, None, None, url, "boxes")
+        process_dead(code, None, None, url, "boxes")
         done += 1
     conn.commit()
     converted = stats["official"] + stats["clabo"]
@@ -1106,13 +1265,15 @@ def selfhost_images(conn, today):
              fetched = excluded.fetched,
              stored = excluded.stored, note = excluded.note""",
         (today, done, converted,
-         "official=%d clabo=%d null=%d kept=%d error=%d"
+         "official=%d clabo=%d null=%d kept=%d upgraded=%d error=%d"
          % (stats["official"], stats["clabo"], stats["null"],
-            stats["kept"], stats["error"])))
+            stats["kept"], stats["upgraded"], stats["error"])))
     conn.commit()
     print("selfhost: targets=%d official=%d clabo=%d null=%d kept=%d "
-          "error=%d" % (done, stats["official"], stats["clabo"],
-                        stats["null"], stats["kept"], stats["error"]))
+          "upgraded=%d error=%d" % (done, stats["official"],
+                                    stats["clabo"], stats["null"],
+                                    stats["kept"], stats["upgraded"],
+                                    stats["error"]))
     return done, converted
 
 
