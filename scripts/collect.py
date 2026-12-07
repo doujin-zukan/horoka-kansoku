@@ -271,6 +271,13 @@ def parse_clabo_text(text):
             continue
         m = r.pop("_stock_m")
         r["stock"] = int(m.group(6)) if m.group(6) else 0
+        # 売り切れダミー価格ガード（PDCA 2026-12-07）: カードラボは
+        # 在庫なし商品に ¥99,999 のダミー価格を付けることがある。
+        # 実価格ではないため、在庫0 かつ ¥99,999 のときは価格なし
+        # （None）として扱い、記録しない（ラブカ観測所で買取価格を
+        # 下回る偽の販売価格がランキングに載った欠陥の横展開防止）。
+        if r["stock"] == 0 and r["price"] == 99999:
+            r["price"] = None
         r["image_url"] = official_image_url(
             r.pop("model"), r["series"], r["rarity"])
         rows.append(r)
