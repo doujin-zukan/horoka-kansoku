@@ -8380,6 +8380,8 @@ INSERT INTO "prices" VALUES('hBP09-031-P','pricebase','2026-12-07',25000,NULL);
 INSERT INTO "prices" VALUES('hBD24-006-P','pricebase','2026-12-07',22000,NULL);
 INSERT INTO "prices" VALUES('hBP06-020-P','pricebase','2026-12-07',20000,NULL);
 INSERT INTO "prices" VALUES('hBP09-086-P','clabo','2026-12-07',1980,4);
+INSERT INTO "prices" VALUES('hBP01-098-R','clabo','2026-12-07',50,7);
+INSERT INTO "prices" VALUES('hSD12-006-R','clabo','2026-12-07',180,3);
 CREATE TABLE runs (
   date TEXT NOT NULL,
   source TEXT NOT NULL,
