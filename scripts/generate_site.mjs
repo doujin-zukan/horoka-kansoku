@@ -760,7 +760,13 @@ function priceChart(series, { height = 220 } = {}) {
   if (!all.length) return "";
   const W = 880, H = height, PL = 74, PR = 12, PT = 12, PB = 26;
   const t0 = Date.parse(firstDate);
-  const t1 = Math.max(Date.parse(today), t0 + 86400000);
+  // 記録が当日分しかない系列でも繰り越しの線が引けるよう、その
+  // 場合のみ右端を1日分広げる（2026-12-07 アイプリで発生）。
+  const needsPad = series.some((s) => {
+    const r = s.hist.filter((h) => h.price != null);
+    return r.length && r[0].date >= today;
+  });
+  const t1 = Math.max(Date.parse(today), t0 + 86400000) + (needsPad ? 86400000 : 0);
   const prices = all.map((h) => h.price).filter((p) => p != null);
   if (!prices.length) return ""; // 価格未公表のみの商品はグラフなし
   let min = Math.min(...prices), max = Math.max(...prices);
@@ -773,17 +779,32 @@ function priceChart(series, { height = 220 } = {}) {
     const v = min + (max - min) * f;
     return `<line x1="${PL}" y1="${y(v)}" x2="${W - PR}" y2="${y(v)}" stroke="#f1ead9"/><text x="${PL - 6}" y="${y(v) + 4}" font-size="11" fill="#a8a29e" text-anchor="end">${yen(Math.round(v))}</text>`;
   }).join("");
-  const lines = series.filter((s) => s.hist.length).map((s) => {
-    const dates = dateRange(s.hist[0].date, today);
-    const pts = dates.map((d) => [d, valueAt(s.hist, d)])
-      .filter(([, v]) => v != null)
-      .map(([d, v]) => `${x(d).toFixed(1)},${y(v).toFixed(1)}`);
-    return `<polyline points="${pts.join(" ")}" fill="none" stroke="${s.color}" stroke-width="2.5"/>`;
+  // 描画は「最後に価格が付いた記録を当日まで繰り越し」で行う。
+  // 変化日だけ記録する方式では記録1件の系列が1点ポリラインになり
+  // 線が見えなくなる事故があった（2026-12-07 社長指摘・比較ページ）。
+  // NULL 行は価格なしへの状態変化マーカーで価格の「記録」ではない
+  // ため読み飛ばし、実記録点にはドットを打って判読可能にする。
+  const lines = series.map((s) => {
+    const recs = s.hist.filter((h) => h.price != null);
+    if (!recs.length) return "";
+    const chartVal = (d) => {
+      let v = null;
+      for (const h of s.hist) {
+        if (h.date > d) break;
+        if (h.price != null) v = h.price;
+      }
+      return v;
+    };
+    const dates = dateRange(recs[0].date, recs[0].date >= today ? addDays(today, 1) : today);
+    const pts = dates.map((d) => `${x(d).toFixed(1)},${y(chartVal(d)).toFixed(1)}`);
+    const dots = recs.map((h) =>
+      `<circle cx="${x(h.date).toFixed(1)}" cy="${y(h.price).toFixed(1)}" r="4" fill="${s.color}" stroke="#fff" stroke-width="1.5"/>`);
+    return `<polyline points="${pts.join(" ")}" fill="none" stroke="${s.color}" stroke-width="2.5"/>${dots.join("")}`;
   }).join("");
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;background:#fff" role="img" aria-label="価格推移グラフ">
 ${grid}${lines}
 <text x="${PL}" y="${H - 6}" font-size="11" fill="#a8a29e">${firstDate}</text>
-<text x="${W - PR}" y="${H - 6}" font-size="11" fill="#a8a29e" text-anchor="end">${today}</text>
+<text x="${x(today)}" y="${H - 6}" font-size="11" fill="#a8a29e" text-anchor="end">${today}</text>
 </svg>
 <div class="legend">${series.filter((s) => s.hist.length).map((s) =>
   `<span><span class="sw" style="background:${s.color}"></span>${esc(s.label)}</span>`).join("")}</div>`;
@@ -811,6 +832,7 @@ function indexChart(series, color = "#d97706") {
 ${grid}
 <line x1="${PL}" y1="${y(100)}" x2="${W - PR}" y2="${y(100)}" stroke="#d6d3d1" stroke-dasharray="4 4"/>
 <polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="2.5"/>
+${pts0.map((s) => `<circle cx="${x(s.date).toFixed(1)}" cy="${y(s.value).toFixed(1)}" r="4" fill="${color}" stroke="#fff" stroke-width="1.5"/>`).join("")}
 <text x="${PL}" y="${H - 6}" font-size="11" fill="#a8a29e">${firstDate}</text>
 <text x="${W - PR}" y="${H - 6}" font-size="11" fill="#a8a29e" text-anchor="end">${today}</text>
 </svg>`;
@@ -1178,15 +1200,21 @@ var W=880,H=320,PL=74,PR=12,PT=12,PB=26;
 if (!selected.length){ chart.innerHTML=''; legend.innerHTML=''; table.innerHTML=''; return;}
 var series = selected.map(function(code,i){
 var c = byCode[code];
-var hist = c.hist;
-var base = hist.length? hist[0][1]: 1;
-var pts = hist.map(function(h){
+// 価格が付いた記録だけが実データ点（NULL行は状態変化マーカー）。
+// 記録1件だけのカードでも線とドットが見えるよう、描画側で
+// 「最後の記録価格を範囲末尾まで繰り越し」する（2026-12-07修正）。
+var recs = c.hist.filter(function(h){ return h[1]!=null; });
+var base = recs.length? recs[0][1]: 1;
+var pts = recs.map(function(h){
 return { d:h[0], v: mode.value==='index'? h[1]/base*100: h[1]};
 });
 return { c:c, color:COLORS[i], pts:pts};
 });
 var dates = series.flatMap(function(s){ return s.pts.map(function(p){return p.d;});}).sort();
-var t0 = Date.parse(dates[0]), t1 = Math.max(Date.parse(dates[dates.length-1]), t0+86400000);
+var endD = dates.length? dates[dates.length-1]: null;
+if (window.HOROKA_DATA.generated && (!endD || window.HOROKA_DATA.generated>endD)) endD = window.HOROKA_DATA.generated;
+var t0 = Date.parse(dates[0]), t1 = Math.max(Date.parse(endD), t0+86400000);
+var t1D = endD>dates[0]? endD: new Date(t0+86400000).toISOString().slice(0,10);
 var vals = series.flatMap(function(s){ return s.pts.map(function(p){return p.v;});});
 var min = Math.min.apply(null,vals), max = Math.max.apply(null,vals);
 if (min===max){ min*=0.9; max*=1.1;}
@@ -1201,11 +1229,21 @@ svg += '<line x1="'+PL+'" y1="'+Y(v)+'" x2="'+(W-PR)+'" y2="'+Y(v)+'" stroke="#f
 '<text x="'+(PL-6)+'" y="'+(Y(v)+4)+'" font-size="11" fill="#a8a29e" text-anchor="end">'+fmt(v)+'</text>';
 });
 series.forEach(function(s){
-var pts = s.pts.map(function(p){ return X(p.d).toFixed(1)+','+Y(p.v).toFixed(1);}).join(' ');
-svg += '<polyline points="'+pts+'" fill="none" stroke="'+s.color+'" stroke-width="2.5"/>';
+if (!s.pts.length) return;
+var lp = [];
+s.pts.forEach(function(p,j){
+if (j>0) lp.push(X(p.d).toFixed(1)+','+Y(s.pts[j-1].v).toFixed(1));
+lp.push(X(p.d).toFixed(1)+','+Y(p.v).toFixed(1));
+});
+var last = s.pts[s.pts.length-1];
+if (t1D>last.d) lp.push(X(t1D).toFixed(1)+','+Y(last.v).toFixed(1));
+svg += '<polyline points="'+lp.join(' ')+'" fill="none" stroke="'+s.color+'" stroke-width="2.5"/>';
+s.pts.forEach(function(p){
+svg += '<circle cx="'+X(p.d).toFixed(1)+'" cy="'+Y(p.v).toFixed(1)+'" r="4" fill="'+s.color+'" stroke="#fff" stroke-width="1.5"/>';
+});
 });
 svg += '<text x="'+PL+'" y="'+(H-6)+'" font-size="11" fill="#a8a29e">'+dates[0]+'</text>' +
-'<text x="'+(W-PR)+'" y="'+(H-6)+'" font-size="11" fill="#a8a29e" text-anchor="end">'+dates[dates.length-1]+'</text>';
+'<text x="'+(W-PR)+'" y="'+(H-6)+'" font-size="11" fill="#a8a29e" text-anchor="end">'+endD+'</text>';
 chart.innerHTML = svg;
 legend.innerHTML = series.map(function(s){
 return '<span><span class="sw" style="background:'+s.color+'"></span>'+s.c.name+'</span>';
