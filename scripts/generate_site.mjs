@@ -671,7 +671,6 @@ page("index.html", "/", "",
 <div class="stat"><div class="num">${pubs.length.toLocaleString()}</div><div class="label">収録カード（種）</div></div>
 <div class="stat"><div class="num">${todayStored.toLocaleString()}</div><div class="label">本日の変動記録（件）</div></div>
 <div class="stat"><div class="num">${indexNow ? indexNow.value.toFixed(2) : "—"}</div><div class="label">ホロカ指数 ${chgBadge(indexChg)}</div></div>
-<div class="stat"><div class="num">${boxes.length}</div><div class="label">収録BOX・デッキ（種）</div></div>
 <div class="stat"><div class="num">${recordDays}日</div><div class="label">観測日数（更新中）</div></div>
 </div>
 </div>
@@ -692,10 +691,6 @@ ${fallers.length
 
 <h2>新着収録カード<a class="more-link" href="/all-card/">もっと見る</a></h2>
 <div class="hscroll hscroll-cards">${newest.map((c) => cardHtml(c)).join("")}</div>
-
-<h2>未開封BOX・デッキの相場</h2>
-<div class="cards">${boxes.slice(0, 6).map((b, i) => boxHtml(b, i + 1)).join("")}</div>
-<p><a href="/box/">BOX一覧を見る →</a>　<a href="/box/chart-index/">BOX指数 →</a></p>
 
 <h2>弾から探す</h2>
 <div class="hscroll hscroll-packs">${packList.map((p) =>
