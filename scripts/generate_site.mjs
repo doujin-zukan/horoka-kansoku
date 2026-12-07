@@ -111,9 +111,10 @@ for (const p of priceRows) {
     if (b) b.hist.push(p);
   } else {
     const c = byCode.get(p.code);
-    // 価格 NULL の行は「価格なし」の記録（ダミー価格の無効化など）。
-    // 履歴には入れない（latest/変動率が NULL で壊れるのを防ぐ）。
-    if (c && c.hist[p.source] && p.price != null) c.hist[p.source].push(p);
+    // 価格 NULL の行は「その日付で価格なし（売り切れ等）」への状態
+    // 変化の記録として履歴に含める。数値計算側は NULL を「現在価格
+    // なし」として扱う（judge/changePct/weightedAvg のガード参照）。
+    if (c && c.hist[p.source]) c.hist[p.source].push(p);
   }
 }
 
@@ -157,7 +158,10 @@ function judge(card) {
   if (!hist.length) return { key: "none", label: "価格未取得", src };
   const days = daysBetween(card.first_seen, today) + 1;
   const cur = latest(hist).price;
-  const min = Math.min(...hist.map((h) => h.price));
+  // 現在価格が NULL（売り切れ等で価格なし）のときは判定しない
+  if (cur == null) return { key: "none", label: "価格未取得", src };
+  const min = Math.min(...hist.filter((h) => h.price != null)
+    .map((h) => h.price));
   if (days < 14) {
     return { key: "pending", label: "観測中", src, days, cur, min,
       reason: `観測${days}日目。買い時判定は観測14日経過後から表示します。` };

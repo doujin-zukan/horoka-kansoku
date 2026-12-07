@@ -271,12 +271,13 @@ def parse_clabo_text(text):
             continue
         m = r.pop("_stock_m")
         r["stock"] = int(m.group(6)) if m.group(6) else 0
-        # 売り切れダミー価格ガード（PDCA 2026-12-07）: カードラボは
-        # 在庫なし商品に ¥99,999 のダミー価格を付けることがある。
-        # 実価格ではないため、在庫0 かつ ¥99,999 のときは価格なし
-        # （None）として扱い、記録しない（ラブカ観測所で買取価格を
-        # 下回る偽の販売価格がランキングに載った欠陥の横展開防止）。
-        if r["stock"] == 0 and r["price"] == 99999:
+        # 在庫0は販売価格として収集しない（PDCA 2026-12-07、社長
+        # 指示でダミー値マッチから在庫ベースのルールへ変更）:
+        # カードラボは在庫なし商品にダミー価格を付けるが、値自体
+        # は変わり得るため値ではなく在庫で判定する。在庫0 のとき
+        # は価格なし（None）とし、store 側で「販売なし」への状態
+        # 変化として NULL 行を記録する。
+        if r["stock"] == 0:
             r["price"] = None
         r["image_url"] = official_image_url(
             r.pop("model"), r["series"], r["rarity"])
@@ -739,8 +740,10 @@ def store(conn, rows, source, today):
                  END""",
             (r["code"], r["name"], r["rarity"], r["series"], r["product"],
              r["pack"], today, today, r.get("image_url")))
-        if r["price"] is None:
+        if r["price"] is None and source != "clabo":
             continue
+        # clabo は価格 None（在庫0＝販売なし）も状態変化として記録
+        # する。前回と (価格, 在庫) が同一なら下の比較でスキップ。
         prev = conn.execute(
             """SELECT price, stock FROM prices
                WHERE code = ? AND source = ? ORDER BY date DESC LIMIT 1""",
