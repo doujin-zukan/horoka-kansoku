@@ -1204,6 +1204,21 @@ ${byBuyKaitoriDesc.filter((c) => c.buyKaitori).slice(0, 100).map((c, i) =>
 `<tr><td><span class="rank-badge${i < 3? " r" + (i + 1): ""}">${i + 1}</span></td><td>${thumbHtml(c, "thumb-s")}<a href="/card/${slug(c.code)}/">${esc(c.name)}</a><div class="code small muted">${esc(c.code)}</div></td><td>${esc(c.rarity)}</td><td><b>${yen(c.buyKaitori.price)}</b></td><td><span class="badge ${c.judge.key}">${esc(c.judge.label)}</span></td></tr>`).join("")}
 </table>`);
 
+// ---------- 弾・レアリティの一覧ハブ ----------
+// /pack/ と /rarity/ に index が無いとサーバが403を返し、ハブURLが死ぬため一覧ページを置く（2026-12-07 SEO診断）。
+page("pack/index.html", "/pack/", "弾（パック）一覧",
+`ホロカの収録弾（パック）一覧。全${packList.length}弾、各弾の収録カードの販売価格・買取目安を観測中。`,
+`<h1>弾（パック）一覧</h1>
+<p class="muted">収録カードを弾ごとに見る。</p>
+<div class="cards">${packList.map((p) =>
+  `<div class="card"><div class="name"><a href="/pack/${p.key}/">${esc(p.name)}</a></div><div class="muted">${p.members.length}種収録</div></div>`).join("")}</div>`);
+page("rarity/index.html", "/rarity/", "レアリティ一覧",
+`ホロカのレアリティ一覧。全${rarityList.length}種、各レアリティの収録カードの販売価格・買取目安を観測中。`,
+`<h1>レアリティ一覧</h1>
+<p class="muted">収録カードをレアリティごとに見る。</p>
+<p>${rarityList.map(([r, ms]) =>
+  `<a class="chip rarity" href="/rarity/${slug(r)}/">${esc(r)}（${ms.length}）</a>`).join(" ")}</p>`);
+
 // ---------- 弾別・レアリティ別 ----------
 for (const p of packList) {
 const members = [...p.members].sort((a, b) =>
