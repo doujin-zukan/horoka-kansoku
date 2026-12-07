@@ -8157,5 +8157,5 @@ INSERT INTO "runs" VALUES('2026-12-07','kaitori',1171,1,'unique=1121');
 INSERT INTO "runs" VALUES('2026-12-07','clabo',3211,907,'unique=2806');
 INSERT INTO "runs" VALUES('2026-12-07','clabo-box',18,0,'unique=18');
 INSERT INTO "runs" VALUES('2026-12-07','selfhost',0,0,'official=0 clabo=0 null=0 kept=78 error=0');
-INSERT INTO "runs" VALUES('2026-12-07','furima',2,60,'cards=83 with_price=1 errors=0 rate_limited=0 interval=6.0s done=2/2 resumed=69');
+INSERT INTO "runs" VALUES('2026-12-07','furima',0,60,'cards=83 with_price=0 errors=0 rate_limited=0 interval=6.0s done=0/0 resumed=71');
 COMMIT;
