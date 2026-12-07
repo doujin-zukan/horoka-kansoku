@@ -783,6 +783,19 @@ const newest = [...pubs].filter((c) => c.hasImage).sort((a, b) =>
 const indexChg = indexNow && indexPrev?.value
   ? (indexNow.value - indexPrev.value) / indexPrev.value * 100 : null;
 
+// ---------- 姉妹サイト相互リンク（2026-12-07 社長承認） ----------
+// 置くのはトップとハブページだけ（全カードページのフッターには置かない）。
+// アイプリ観測所（https://aipri.kurousagi-investor.com/）は未公開のため載せていない。公開後にこの一覧へ追加する。
+const SISTER_SITES = [
+  { key: "rabuka", name: "ラブカ買取＆販売価格観測所", url: "https://rabuka.kurousagi-investor.com/", desc: "ラブライブ！カードゲーム（ラブカ）の販売価格・買取目安を毎日記録" },
+  { key: "horoka", name: "ホロカ買取＆販売価格観測所", url: "https://horoka.kurousagi-investor.com/", desc: "ホロライブ オフィシャルカードゲーム（ホロカ）の販売価格・買取目安を毎日記録" },
+  { key: "aikatsu", name: "アイカツカード買取＆相場観測所", url: "https://aikatsu.kurousagi-investor.com/", desc: "アイカツカードのフリマ相場・買取価格を毎日記録" },
+];
+const sisterHtml = (selfKey) => `
+<h2>姉妹サイト</h2>
+<div class="cards">${SISTER_SITES.filter((s) => s.key !== selfKey).map((s) =>
+  `<div class="card"><div class="name"><a href="${s.url}">${s.name}</a></div><div class="muted">${s.desc}</div></div>`).join("")}</div>`;
+
 page("index.html", "/", "",
   `ホロカ（ホロライブ オフィシャルカードゲーム）の販売価格・買取目安を毎日記録。収録${pubs.length}種、価格指数・高騰下落ランキング・買い時判定。`,
   `<div class="hero">
@@ -822,7 +835,7 @@ ${fallers.length
   `<a class="chip rarity" href="/rarity/${slug(r)}/">${esc(r)}（${ms.length}）</a>`).join(" ")}</p>
 
 ${(RAKUTEN_GOODS.items || []).length ? `<h2>ホロカ関連商品</h2>
-<div class="hscroll hscroll-goods">${(RAKUTEN_GOODS.items || []).map((g) => goodsHtml(g)).join("")}</div>` : ""}`,
+<div class="hscroll hscroll-goods">${(RAKUTEN_GOODS.items || []).map((g) => goodsHtml(g)).join("")}</div>` : ""}${sisterHtml("horoka")}`,
   { active: "home", topPage: true });
 
 // ---------- カード一覧 ----------
@@ -985,7 +998,7 @@ page("box/index.html", "/box/", "未開封BOX・デッキ相場",
 </div>
 <p style="margin-top:14px"><a class="btn ghost" href="/box/chart-index/">BOX指数を見る →</a></p>
 <h2>BOX・デッキ一覧（価格の高い順）</h2>
-<div class="cards">${boxes.map((b, i) => boxHtml(b, i + 1)).join("")}</div>`,
+<div class="cards">${boxes.map((b, i) => boxHtml(b, i + 1)).join("")}</div>${sisterHtml("horoka")}`,
   { mode: "box" });
 
 page("box/chart-index/index.html", "/box/chart-index/", "BOX指数",
@@ -1319,13 +1332,13 @@ page("pack/index.html", "/pack/", "弾（パック）一覧",
 `<h1>弾（パック）一覧</h1>
 <p class="muted">収録カードを弾ごとに見る。</p>
 <div class="cards">${packList.map((p) =>
-  `<div class="card"><div class="name"><a href="/pack/${p.key}/">${esc(p.name)}</a></div><div class="muted">${p.members.length}種収録</div></div>`).join("")}</div>`);
+  `<div class="card"><div class="name"><a href="/pack/${p.key}/">${esc(p.name)}</a></div><div class="muted">${p.members.length}種収録</div></div>`).join("")}</div>${sisterHtml("horoka")}`);
 page("rarity/index.html", "/rarity/", "レアリティ一覧",
 `ホロカのレアリティ一覧。全${rarityList.length}種、各レアリティの収録カードの販売価格・買取目安を観測中。`,
 `<h1>レアリティ一覧</h1>
 <p class="muted">収録カードをレアリティごとに見る。</p>
 <p>${rarityList.map(([r, ms]) =>
-  `<a class="chip rarity" href="/rarity/${slug(r)}/">${esc(r)}（${ms.length}）</a>`).join(" ")}</p>`);
+  `<a class="chip rarity" href="/rarity/${slug(r)}/">${esc(r)}（${ms.length}）</a>`).join(" ")}</p>${sisterHtml("horoka")}`);
 
 // ---------- 弾別・レアリティ別 ----------
 for (const p of packList) {
