@@ -342,6 +342,62 @@ if (missingAssets.length) {
   }
 }
 
+// 自前配信画像の画質ガード（PDCA 2026-12-08）: 小さいサムネイル
+// （110px 等）しか取得できなかった画像が自前配信に残ると、カード
+// ページで大きく表示されてボヤける（社長指摘「画質低いの直って
+// ない」）。ソース（.b64）をデコードして JPEG の実寸を測り、
+// 横幅 300px 未満のものを警告する。供給元の最大版が小さい場合は
+// 差し替えようがないため、件数と一覧を残して気づけるようにする。
+function jpegSize(buf) {
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  let off = 2;
+  while (off + 9 < buf.length) {
+    if (buf[off] !== 0xff) { off++; continue; }
+    const marker = buf[off + 1];
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd9)) {
+      off += 2;
+      continue;
+    }
+    const len = buf.readUInt16BE(off + 2);
+    if (marker >= 0xc0 && marker <= 0xcf &&
+        marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { w: buf.readUInt16BE(off + 7),
+               h: buf.readUInt16BE(off + 5) };
+    }
+    if (len < 2) return null;
+    off += 2 + len;
+  }
+  return null;
+}
+const smallAssets = [];
+for (const row of [...cards, ...boxRows]) {
+  const u = row.image_url;
+  if (!u || !u.startsWith("/assets/")) continue;
+  const src = path.join(BASE, u.slice(1) + ".b64");
+  if (!fs.existsSync(src)) continue; // 欠落は実在チェック側で警告済み
+  try {
+    const buf = Buffer.from(
+      fs.readFileSync(src, "utf8").replace(/\s+/g, ""), "base64");
+    const size = jpegSize(buf);
+    if (size && size.w < 300) {
+      smallAssets.push(`${row.code}: ${size.w}x${size.h}px`);
+    }
+  } catch { /* 読めない画像は対象外（生成時に別途問題になる） */ }
+}
+console.log(`[品質ガード] 自前配信画像の低解像度（横幅300px未満）: ${smallAssets.length} 件`);
+if (smallAssets.length) {
+  const l = `自前配信画像の低解像度 ${smallAssets.length} 件（横幅300px未満・大きい版が無いか要確認）: ` +
+    smallAssets.join(", ");
+  console.log(`::warning::[品質ガード] ${l}`);
+  console.warn(`⚠⚠⚠ [品質ガード] ${l}`);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    try {
+      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+        `\n### ⚠ 品質ガード警告\n- ${l}\n`);
+    } catch { /* サマリー書き込み失敗はビルドを止めない */ }
+  }
+}
+
 // 価格があるのに非公開のカードの検出（PDCA 2026-12-07）: 公開判定の
 // 価格定義が壊れると、価格実績のあるカードのページが生成されなくなり、
 // 差分同期でライブから削除されてリンク切れ（403）になる（同日63件の
