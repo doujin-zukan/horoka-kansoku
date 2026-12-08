@@ -558,6 +558,7 @@ nav.main a.active{background:#f59e0b;color:#fff}
 nav.main .nav-sep{flex-basis:100%;border-top:1px solid #ece5d8;margin:6px 0 2px}
 nav.main .nav-subhead{flex-basis:100%;font-size:11px;font-weight:700;color:#a8a29e;letter-spacing:.1em;padding:2px 12px 0}
 nav.main a.nav-text{border-radius:10px}
+.menu-btn{display:none;margin-left:auto;background:#fff;border:1px solid #ece5d8;border-radius:10px;color:#44403c;font-size:18px;line-height:1;padding:8px 13px;cursor:pointer;font-family:inherit}
 .mode-toggle{margin-left:auto;display:flex;background:#f1ead9;border-radius:999px;padding:3px}
 .mode-toggle a{font-size:13px;font-weight:700;color:#78716c;padding:4px 16px;border-radius:999px}
 .mode-toggle a.active{background:#fff;color:#b45309;box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -640,6 +641,10 @@ footer nav{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;font-size:13p
   .site-title{font-size:16px}
   .hero h1{font-size:22px}
   nav.main{display:none}
+  .menu-btn{display:inline-block}
+  nav.main.open{display:flex;flex-basis:100%;flex-direction:column;align-items:stretch;gap:2px;padding-top:8px}
+  nav.main.open .nav-sep,nav.main.open .nav-subhead{flex-basis:auto}
+  nav.main.open a{border-radius:10px;padding:9px 12px}
   .mode-toggle{margin-left:auto}
   footer{padding-bottom:96px}
   .bottom-nav{display:flex;position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ece5d8;z-index:60;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
@@ -675,6 +680,18 @@ const APP_JS = `
       window.HorokaMylist.toggle(btn.getAttribute('data-mylist'));
       paint(btn);
     });
+  });
+})();
+// モバイル用メニュー開閉（720px以下でのみボタンが表示される）
+(function(){
+  var btn = document.getElementById('menu-btn');
+  var nav = document.getElementById('main-nav');
+  if (!btn || !nav) return;
+  btn.addEventListener('click', function(){
+    var open = nav.classList.toggle('open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.setAttribute('aria-label', open ? 'メニューを閉じる' : 'メニューを開く');
+    btn.textContent = open ? '✕' : '☰';
   });
 })();
 `;
@@ -766,7 +783,8 @@ ${extraHead}${ADSENSE_CODE ? ADSENSE_CODE + "\n" : ""}</head>
 <body>
 <header><div class="header-inner">
 <div class="site-title"><a href="/">ホロカ<span class="accent">買取＆販売価格</span>観測所</a></div>
-<nav class="main">${nav.main}</nav>
+<button class="menu-btn" id="menu-btn" type="button" aria-label="メニューを開く" aria-expanded="false" aria-controls="main-nav">☰</button>
+<nav class="main" id="main-nav">${nav.main}</nav>
 ${nav.toggle}
 </div></header>
 <main>
