@@ -8382,6 +8382,9 @@ INSERT INTO "prices" VALUES('hBP06-020-P','pricebase','2026-12-07',20000,NULL);
 INSERT INTO "prices" VALUES('hBP09-086-P','clabo','2026-12-07',1980,4);
 INSERT INTO "prices" VALUES('hBP01-098-R','clabo','2026-12-07',50,7);
 INSERT INTO "prices" VALUES('hSD12-006-R','clabo','2026-12-07',180,3);
+INSERT INTO "prices" VALUES('hBP05-002-OSR','clabo','2026-12-08',120,8);
+INSERT INTO "prices" VALUES('hSD01-001-OSR','clabo','2026-12-08',80,10);
+INSERT INTO "prices" VALUES('hSD01-002-OSR','clabo','2026-12-08',80,4);
 CREATE TABLE runs (
   date TEXT NOT NULL,
   source TEXT NOT NULL,
@@ -8403,8 +8406,8 @@ INSERT INTO "runs" VALUES('2026-12-07','selfhost',0,0,'official=0 clabo=0 null=0
 INSERT INTO "runs" VALUES('2026-12-07','furima',0,60,'cards=93 with_price=0 errors=0 rate_limited=0 interval=6.0s done=0/0 resumed=79');
 INSERT INTO "runs" VALUES('2026-12-08','pricebase',397,0,'unique=384');
 INSERT INTO "runs" VALUES('2026-12-08','kaitori',1171,0,'unique=1121');
-INSERT INTO "runs" VALUES('2026-12-08','clabo',3211,0,'unique=2806');
+INSERT INTO "runs" VALUES('2026-12-08','clabo',3211,3,'unique=2806');
 INSERT INTO "runs" VALUES('2026-12-08','clabo-box',18,0,'unique=18');
-INSERT INTO "runs" VALUES('2026-12-08','selfhost',1,1,'official=0 clabo=1 null=0 kept=92 error=0');
+INSERT INTO "runs" VALUES('2026-12-08','selfhost',28,4,'official=0 clabo=4 null=7 kept=621 upgraded=0 error=0');
 INSERT INTO "runs" VALUES('2026-12-08','furima',79,0,'cards=93 with_price=8 errors=0 rate_limited=0 interval=6.0s done=79/79 resumed=0');
 COMMIT;
