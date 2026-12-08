@@ -1,5 +1,5 @@
 // ホロカ買取＆販売価格観測所 静的生成器
-// 構成は価格観測サイトの定番形（ホーム/カード一覧/指数/比較/マイリスト、
+// 構成は価格観測サイトの定番形（ホーム/カード一覧/指数/ポートフォリオ、
 // 通常・BOXの2モード）に寄せた自前実装。文言・デザインは自作。
 // 入力: data/kansoku.db / 出力: site-build/dist/
 import { DatabaseSync } from "node:sqlite";
@@ -598,7 +598,7 @@ const APP_JS = `
   };
   function paint(btn){
     var on = window.HorokaMylist.has(btn.getAttribute('data-mylist'));
-    btn.textContent = on ? '★ マイリスト登録済み' : '☆ マイリストに追加';
+    btn.textContent = on ? '★ ポートフォリオ登録済み' : '☆ ポートフォリオに追加';
     btn.classList.toggle('mylist-on', on);
   }
   document.querySelectorAll('[data-mylist]').forEach(function(btn){
@@ -616,8 +616,7 @@ function navHtml(active, mode) {
     ["home", "/", "ホーム"],
     ["all", "/all-card/", "カード一覧"],
     ["index", "/chart-index/", "指数"],
-    ["compare", "/compare/", "比較"],
-    ["mylist", "/mylist/", "マイリスト"],
+    ["mylist", "/mylist/", "ポートフォリオ"],
   ];
   // ユーティリティ/法務系はメニュー（サイドバー相当）に集約し、
   // トップページ本体には出さない（2026-12-06 社長指示）。
@@ -631,7 +630,7 @@ function navHtml(active, mode) {
   ).join("") + utilItems.map(([href, label]) =>
     `<a href="${href}">${label}</a>`
   ).join("");
-  const icons = { home: "⌂", all: "▦", index: "↗", compare: "⇄", mylist: "★" };
+  const icons = { home: "⌂", all: "▦", index: "↗", mylist: "★" };
   const bottom = items.map(([k, href, label]) =>
     `<a href="${href}"${k === active ? ' class="active"' : ""}><span class="ico">${icons[k]}</span>${label}</a>`
   ).join("");
@@ -1242,7 +1241,7 @@ for (const b of boxes) {
 <div class="price-row"><span>定価（メーカー希望小売価格）</span><b>${yen(b.listPrice)}（税込）</b></div>
 <div class="price-row"><span>定価比</span><span>${chgBadge(b.cur && b.cur.price != null ? (b.cur.price / b.listPrice - 1) * 100 : null) || "—"}</span></div>` : ""}</div>
 </div>
-<p style="margin-top:14px"><button class="btn ghost" type="button" data-mylist="${esc(b.code)}">☆ マイリストに追加</button>
+<p style="margin-top:14px"><button class="btn ghost" type="button" data-mylist="${esc(b.code)}">☆ ポートフォリオに追加</button>
 <a class="btn ghost" href="/box/">BOX一覧へ</a></p>
 <h2>販売価格の推移</h2>
 <div class="panel">${priceChart([{ label: "販売価格（カードラボ）", color: "#2563eb", hist }])}</div>
@@ -1254,146 +1253,12 @@ ${[...hist].reverse().map((h) =>
     { mode: "box" });
 }
 
-// ---------- 比較 ----------
-page("compare/index.html", "/compare/", "カード価格の比較",
-"ホロカのカードを最大4種選んで、価格推移を重ねて比較できます。",
-`<h1>カード価格の比較</h1>
-<p class="muted">カードを最大4種まで選ぶと、価格推移を重ねて描画します。初期値は販売価格（無いカードは買取目安）です。</p>
-<div class="controls">
-<input type="search" id="pick" list="cardlist" placeholder="カード名・型番で検索して追加" aria-label="比較するカードを追加">
-<datalist id="cardlist"></datalist>
-<select id="mode" aria-label="表示モード">
-<option value="index">指数化（開始日=100）</option>
-<option value="raw">実価格</option>
-</select>
-</div>
-<div id="chips" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
-<div class="panel"><svg id="chart" viewBox="0 0 880 320" style="width:100%;background:#fff" role="img" aria-label="比較チャート"></svg>
-<div class="legend" id="legend"></div></div>
-<div id="table" style="margin-top:16px"></div>
-<script src="/assets/cards-data.js?v=${DATA_V}"></script>
-<script>
-(function(){
-var DATA = window.HOROKA_DATA.cards;
-var byCode = {}; DATA.forEach(function(c){ byCode[c.code] = c;});
-var COLORS = ['#d97706','#2563eb','#dc2626','#059669'];
-var selected = [];
-var pick = document.getElementById('pick'), list = document.getElementById('cardlist'),
-mode = document.getElementById('mode'), chips = document.getElementById('chips'),
-chart = document.getElementById('chart'), legend = document.getElementById('legend'),
-table = document.getElementById('table');
-list.innerHTML = DATA.map(function(c){
-return '<option value="'+c.code+'">'+c.name+'</option>';
-}).join('');
-function yen(n){ return n==null? '—': '¥' + n.toLocaleString('ja-JP');}
-function add(code){
-if (!byCode[code] || selected.indexOf(code)>=0) return;
-if (selected.length>=4) selected.shift();
-selected.push(code); draw();
-}
-pick.addEventListener('change', function(){
-var v = pick.value.trim();
-if (byCode[v]) { add(v); pick.value=''; return;}
-var hit = DATA.filter(function(c){
-return c.name.indexOf(v)>=0 || c.code.toLowerCase()===v.toLowerCase();
-})[0];
-if (hit) { add(hit.code); pick.value='';}
-});
-mode.addEventListener('change', draw);
-function draw(){
-var params = new URLSearchParams(location.search);
-params.set('c', selected.join(','));
-history.replaceState(null,'','?'+params.toString());
-chips.innerHTML = selected.map(function(code,i){
-var c = byCode[code];
-return '<span class="chip" style="background:#fff;border:2px solid '+COLORS[i]+';color:#26221c;font-size:13px;padding:4px 12px">' +
-(c.img? '<img class="thumb-xs" width="20" height="28" style="width:20px;height:28px;object-fit:cover" src="'+c.img+'" alt="" loading="lazy">': '') +
-c.name+' <a href="#" data-remove="'+code+'" aria-label="外す">✕</a></span>';
-}).join('') || '<span class="muted">上の検索からカードを追加してください（例：高額カード同士の値動き比較）。</span>';
-chips.querySelectorAll('[data-remove]').forEach(function(a){
-a.addEventListener('click', function(e){
-e.preventDefault();
-selected = selected.filter(function(x){ return x!==a.getAttribute('data-remove');});
-draw();
-});
-});
-var W=880,H=320,PL=74,PR=12,PT=12,PB=26;
-if (!selected.length){ chart.innerHTML=''; legend.innerHTML=''; table.innerHTML=''; return;}
-var series = selected.map(function(code,i){
-var c = byCode[code];
-// 価格が付いた記録だけが実データ点（NULL行は状態変化マーカー）。
-// 記録1件だけのカードでも線とドットが見えるよう、描画側で
-// 「最後の記録価格を範囲末尾まで繰り越し」する（2026-12-07修正）。
-var recs = c.hist.filter(function(h){ return h[1]!=null; });
-var base = recs.length? recs[0][1]: 1;
-var pts = recs.map(function(h){
-return { d:h[0], v: mode.value==='index'? h[1]/base*100: h[1]};
-});
-return { c:c, color:COLORS[i], pts:pts};
-});
-var dates = series.flatMap(function(s){ return s.pts.map(function(p){return p.d;});}).sort();
-var endD = dates.length? dates[dates.length-1]: null;
-if (window.HOROKA_DATA.generated && (!endD || window.HOROKA_DATA.generated>endD)) endD = window.HOROKA_DATA.generated;
-var t0 = Date.parse(dates[0]), t1 = Math.max(Date.parse(endD), t0+86400000);
-var t1D = endD>dates[0]? endD: new Date(t0+86400000).toISOString().slice(0,10);
-var vals = series.flatMap(function(s){ return s.pts.map(function(p){return p.v;});});
-var min = Math.min.apply(null,vals), max = Math.max.apply(null,vals);
-if (min===max){ min*=0.9; max*=1.1;}
-var pad = (max-min)*0.08; min-=pad; max+=pad;
-function X(d){ return PL + (Date.parse(d)-t0)/(t1-t0)*(W-PL-PR);}
-function Y(v){ return PT + (1-(v-min)/(max-min))*(H-PT-PB);}
-var fmt = mode.value==='index'? function(v){return v.toFixed(1);}: function(v){return yen(Math.round(v));};
-var svg = '';
-[0,0.5,1].forEach(function(f){
-var v = min+(max-min)*f;
-svg += '<line x1="'+PL+'" y1="'+Y(v)+'" x2="'+(W-PR)+'" y2="'+Y(v)+'" stroke="#f1ead9"/>' +
-'<text x="'+(PL-6)+'" y="'+(Y(v)+4)+'" font-size="11" fill="#a8a29e" text-anchor="end">'+fmt(v)+'</text>';
-});
-series.forEach(function(s){
-if (!s.pts.length) return;
-var lp = [];
-s.pts.forEach(function(p,j){
-if (j>0) lp.push(X(p.d).toFixed(1)+','+Y(s.pts[j-1].v).toFixed(1));
-lp.push(X(p.d).toFixed(1)+','+Y(p.v).toFixed(1));
-});
-var last = s.pts[s.pts.length-1];
-if (t1D>last.d) lp.push(X(t1D).toFixed(1)+','+Y(last.v).toFixed(1));
-svg += '<polyline points="'+lp.join(' ')+'" fill="none" stroke="'+s.color+'" stroke-width="2.5"/>';
-s.pts.forEach(function(p){
-svg += '<circle cx="'+X(p.d).toFixed(1)+'" cy="'+Y(p.v).toFixed(1)+'" r="4" fill="'+s.color+'" stroke="#fff" stroke-width="1.5"/>';
-});
-});
-svg += '<text x="'+PL+'" y="'+(H-6)+'" font-size="11" fill="#a8a29e">'+dates[0]+'</text>' +
-'<text x="'+(W-PR)+'" y="'+(H-6)+'" font-size="11" fill="#a8a29e" text-anchor="end">'+endD+'</text>';
-chart.innerHTML = svg;
-legend.innerHTML = series.map(function(s){
-return '<span><span class="sw" style="background:'+s.color+'"></span>'+s.c.name+'</span>';
-}).join('');
-table.innerHTML = '<table><tr><th>カード</th><th>販売価格</th><th>買取目安／買取価格</th><th>前日比</th><th>7日変動</th><th>判定</th></tr>' +
-selected.map(function(code){
-var c = byCode[code];
-function chg(p){ return p==null?'—':(p>0?'+':'')+p.toFixed(1)+'%';}
-return '<tr><td>'+(c.img? '<img class="thumb-s" width="32" height="45" style="width:32px;height:45px;object-fit:cover" src="'+c.img+'" alt="" loading="lazy">': '')+'<a href="'+c.url+'">'+c.name+'</a><div class="code small muted">'+c.code+'</div></td>' +
-'<td>'+yen(c.sellDisp)+'</td><td>'+yen(c.buyDisp)+(c.buyDisp!=null&&c.buyDispLabel==='買取価格'?'<div class="small muted">買取価格</div>':'')+'</td><td>'+chg(c.chg1)+'</td><td>'+chg(c.chg7)+'</td>' +
-'<td>'+(c.judgeKey==='none'?'':'<span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span>')+'</td></tr>';
-}).join('') + '</table>';
-}
-var init = new URLSearchParams(location.search).get('c');
-if (init) init.split(',').forEach(function(code){ if (byCode[code] && selected.length<4) selected.push(code);});
-if (!selected.length) {
-DATA.slice().sort(function(a,b){ return (b.sellDisp??0)-(a.sellDisp??0);})
-.slice(0,2).forEach(function(c){ selected.push(c.code);});
-}
-draw();
-})();
-</script>`,
-{ active: "compare"});
-
-// ---------- マイリスト ----------
-page("mylist/index.html", "/mylist/", "マイリスト",
-"気になるホロカカード・BOXを登録して価格をまとめてチェック。",
-`<h1>マイリスト</h1>
-<p class="muted">カード・BOXページの「マイリストに追加」で登録した商品をここでまとめて確認できます。登録内容はこの端末のブラウザ内にだけ保存されます。</p>
+// ---------- ポートフォリオ（旧マイリスト。URL /mylist/ と保存キーは互換維持） ----------
+page("mylist/index.html", "/mylist/", "ポートフォリオ",
+"気になるホロカカード・BOXを登録して価格と合計をまとめてチェック。",
+`<h1>ポートフォリオ</h1>
+<p class="muted">カード・BOXページの「ポートフォリオに追加」で登録した商品をここでまとめて確認できます。登録内容はこの端末のブラウザ内にだけ保存されます。</p>
+<div id="totals" class="panel" style="display:none"></div>
 <div id="empty" class="panel muted" style="display:none">まだ登録がありません。<a href="/all-card/">カード一覧</a>や<a href="/box/">BOX一覧</a>から気になる商品を追加してください。</div>
 <div class="cards" id="results"></div>
 <script src="/assets/cards-data.js?v=${DATA_V}"></script>
@@ -1419,6 +1284,35 @@ return x.img ? '<img class="thumb" width="54" height="76" style="width:54px;heig
 function render(){
 var list = window.HorokaMylist.list();
 empty.style.display = list.length? 'none': '';
+// 合計表示（2026-12-08 社長指示）：販売価格は表示用 sellDisp（在庫0時は
+// 最直近の在庫あり価格。BOXは販売価格）、買取価格は表示用 buyDisp
+// （実買取優先・無ければ買取目安）。価格が無いものは合計に含めず、
+// 対象外の件数を注記する。BOXは買取価格の取り扱い自体が無いため
+// 買取合計の対象外（件数にも数えない）。
+var totals = document.getElementById('totals');
+if (totals) {
+var sellSum = 0, buySum = 0, sellMiss = 0, buyMiss = 0, hasBox = false;
+list.forEach(function(code){
+if (cards[code]) {
+var c = cards[code];
+if (c.sellDisp != null) sellSum += c.sellDisp; else sellMiss++;
+if (c.buyDisp != null) buySum += c.buyDisp; else buyMiss++;
+} else if (boxes[code]) {
+hasBox = true;
+if (boxes[code].price != null) sellSum += boxes[code].price; else sellMiss++;
+}
+});
+totals.style.display = list.length? '': 'none';
+var note = '登録 ' + list.length + ' 件の合計です。';
+var miss = [];
+if (sellMiss) miss.push('販売価格なし ' + sellMiss + ' 件');
+if (buyMiss) miss.push('買取価格なし ' + buyMiss + ' 件');
+if (miss.length) note += '（' + miss.join('・') + ' は合計に含めていません）';
+if (hasBox) note += ' BOXは買取価格の取り扱いがないため、買取価格の合計には含めていません。';
+totals.innerHTML = '<div class="price-row"><span>販売価格の合計</span><b>' + yen(sellSum) + '</b></div>' +
+'<div class="price-row"><span>買取価格の合計</span><b>' + yen(buySum) + '</b></div>' +
+'<p class="muted small" style="margin:6px 0 0">' + note + '</p>';
+}
 results.innerHTML = list.map(function(code){
 if (cards[code]) {
 var c = cards[code];
@@ -1505,8 +1399,7 @@ ${j.key === "none" ? "" : `<div style="margin:8px 0">${judgeBadge(j, ' style="fo
 <div class="price-row"><span>30日変動</span><span>${chgBadge(c.chg30) || "—"}</span></div></div>
 </div>
 ${(c.buy || c.buyKaitori)? `<p class="muted small" style="margin-top:10px">買取は出典ごとに併記しています。買取目安（PRICE BASE）は相場の目安、買取価格（カードラボ買取）はカードラボの買取店舗の公表価格です。販売価格（カードラボ）とは出典・性質が異なるため、買取側の価格が販売価格を上回る場合があります。</p>`: ""}
-<p style="margin-top:14px"><button class="btn ghost" type="button" data-mylist="${esc(c.code)}">☆ マイリストに追加</button>
-<a class="btn ghost" href="/compare/?c=${encodeURIComponent(c.code)}">他のカードと比較</a></p>
+<p style="margin-top:14px"><button class="btn ghost" type="button" data-mylist="${esc(c.code)}">☆ ポートフォリオに追加</button></p>
 <h2>価格推移</h2>
 <div class="panel">${priceChart([
 { label: "販売価格（カードラボ）", color: "#d97706", hist: c.hist.clabo},
@@ -1613,8 +1506,7 @@ page("about/index.html", "/about/", "このサイトについて",
 <li><a href="/all-card/">カード一覧</a>：検索・弾/レアリティ絞り込み・価格/変動率ソート</li>
 <li><a href="/chart-index/">ホロカ指数</a>：高額カード全体の相場の動きを指数で表示（<a href="/chart-index/about/">定義</a>）</li>
 <li><a href="/box/">BOX相場</a>：未開封BOX・デッキの価格と<a href="/box/chart-index/">BOX指数</a></li>
-<li><a href="/compare/">比較</a>：最大4種のカードの価格推移を重ねて比較</li>
-<li><a href="/mylist/">マイリスト</a>：気になるカード・BOXを登録してまとめて確認（端末内保存）</li>
+<li><a href="/mylist/">ポートフォリオ</a>：気になるカード・BOXを登録して、価格と合計をまとめて確認（端末内保存）</li>
 </ul>
 <h2>価格データの出典</h2>
 <ul>
@@ -1640,7 +1532,7 @@ page("privacy/index.html", "/privacy/", "プライバシーポリシー",
   `${SITE}のプライバシーポリシー。`,
   `<h1>プライバシーポリシー</h1>
 <h2>取得する情報</h2>
-<p>当サイトは、氏名・住所・メールアドレスなどの個人情報を取得するフォームを設置していません。マイリストの登録内容は、お使いのブラウザのローカルストレージにのみ保存され、当サイトのサーバーへ送信されることはありません。</p>
+<p>当サイトは、氏名・住所・メールアドレスなどの個人情報を取得するフォームを設置していません。ポートフォリオの登録内容は、お使いのブラウザのローカルストレージにのみ保存され、当サイトのサーバーへ送信されることはありません。</p>
 <h2>Cookie・広告について</h2>
 <p>当サイトでは、将来的に第三者配信の広告サービス（Google AdSense等）を利用する場合があります。その際、広告配信事業者はユーザーの興味に応じた広告を表示するためにCookieを使用することがあります。Cookieを無効にする方法や広告設定については、Googleの広告設定ページをご確認ください。</p>
 <h2>アクセス解析について</h2>
