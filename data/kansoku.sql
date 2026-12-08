@@ -99,10 +99,10 @@ INSERT INTO "cards" VALUES('hBP09-081-SR','雪花ラミィ','SR','hBP09','hbp09'
 INSERT INTO "cards" VALUES('hBP09-083-SR','雪花ラミィ','SR','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-083_SR.png');
 INSERT INTO "cards" VALUES('hBP09-086-SR','夏色まつり','SR','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-086_SR.png');
 INSERT INTO "cards" VALUES('hBP09-088-SR','桃鈴ねね','SR','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-088_SR.png');
-INSERT INTO "cards" VALUES('hBP09-009-S','Debut〈大空スバル〉','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-009_S.png');
+INSERT INTO "cards" VALUES('hBP09-009-S','Debut〈大空スバル〉','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08',NULL);
 INSERT INTO "cards" VALUES('hBP09-032-S','大神ミオ','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-032_S.png');
 INSERT INTO "cards" VALUES('hBP09-048-S','ハコス・ベールズ','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-048_S.png');
-INSERT INTO "cards" VALUES('hBP09-052-S','Debut〈常闇トワ〉','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-052_S.png');
+INSERT INTO "cards" VALUES('hBP09-052-S','Debut〈常闇トワ〉','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08',NULL);
 INSERT INTO "cards" VALUES('hBP09-054-S','常闇トワ','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-054_S.png');
 INSERT INTO "cards" VALUES('hBP09-059-S','ムーナ・ホシノヴァ','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-059_S.png');
 INSERT INTO "cards" VALUES('hBP09-060-S','ムーナ・ホシノヴァ','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-060_S.png');
@@ -1592,7 +1592,7 @@ INSERT INTO "cards" VALUES('hBP04-046-S','雪花ラミィ','S','hBP04','hbp04','
 INSERT INTO "cards" VALUES('hBP04-051-S','シオリ・ノヴェラ','S','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP04/hBP04-051_S.png');
 INSERT INTO "cards" VALUES('hBP04-052-S','シオリ・ノヴェラ','S','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP04/hBP04-052_S.png');
 INSERT INTO "cards" VALUES('hBP04-055-S','ラプラス・ダークネス','S','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP04/hBP04-055_S.png');
-INSERT INTO "cards" VALUES('hBP04-056-S','ラプラス・ダークネス','S','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP04/hBP04-056_S.png');
+INSERT INTO "cards" VALUES('hBP04-056-S','ラプラス・ダークネス','S','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08',NULL);
 INSERT INTO "cards" VALUES('hBP04-064-S','古石ビジュー','S','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP04/hBP04-064_S.png');
 INSERT INTO "cards" VALUES('hBP04-069-S','大空スバル','S','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP04/hBP04-069_S.png');
 INSERT INTO "cards" VALUES('hBP04-070-S','大空スバル','S','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP04/hBP04-070_S.png');
@@ -1690,7 +1690,7 @@ INSERT INTO "cards" VALUES('hBP04-045-C','雪花ラミィ','C','hBP04','hbp04','
 INSERT INTO "cards" VALUES('hBP04-050-C','シオリ・ノヴェラ','C','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP04/hBP04-050_C.png');
 INSERT INTO "cards" VALUES('hBP04-051-C','シオリ・ノヴェラ','C','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP04/hBP04-051_C.png');
 INSERT INTO "cards" VALUES('hBP04-054-C','ラプラス・ダークネス','C','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP04/hBP04-054_C.png');
-INSERT INTO "cards" VALUES('hBP04-056-C','ラプラス・ダークネス','C','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP04/hBP04-056_C.png');
+INSERT INTO "cards" VALUES('hBP04-056-C','ラプラス・ダークネス','C','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08',NULL);
 INSERT INTO "cards" VALUES('hBP04-063-C','古石ビジュー','C','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP04/hBP04-063_C.png');
 INSERT INTO "cards" VALUES('hBP04-064-C','古石ビジュー','C','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP04/hBP04-064_C.png');
 INSERT INTO "cards" VALUES('hBP04-067-C','大空スバル','C','hBP04','hbp04','ブースターパック「キュリアスユニバース」','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP04/hBP04-067_C.png');
@@ -2549,8 +2549,8 @@ INSERT INTO "cards" VALUES('hSD10-010-RR','響咲リオナ','RR','hSD10','hsd10'
 INSERT INTO "cards" VALUES('hSD10-011-U','WHAT''S UP!!!!! KEEEEEP GROWING!!!!!','U','hSD10','hsd10','スタートデッキ FLOW GLOW 推し 輪堂千速','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hSD10/hSD10-011_U.png');
 INSERT INTO "cards" VALUES('hSD10-012-U','FLOW GLOW','U','hSD10','hsd10','スタートデッキ FLOW GLOW 推し 輪堂千速','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hSD10/hSD10-012_U.png');
 INSERT INTO "cards" VALUES('hSD11-001-OSR','虎金妃笑虎','OSR','hSD11','hsd11','スタートデッキ FLOW GLOW 推し 虎金妃笑虎','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hSD11/hSD11-001_OSR.png');
-INSERT INTO "cards" VALUES('hSD11-003-C','虎金妃笑虎','C','hSD11','hsd11','スタートデッキ FLOW GLOW 推し 虎金妃笑虎','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hSD11/hSD11-003_C.png');
-INSERT INTO "cards" VALUES('hSD11-004-U','虎金妃笑虎','U','hSD11','hsd11','スタートデッキ FLOW GLOW 推し 虎金妃笑虎','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hSD11/hSD11-004_U.png');
+INSERT INTO "cards" VALUES('hSD11-003-C','虎金妃笑虎','C','hSD11','hsd11','スタートデッキ FLOW GLOW 推し 虎金妃笑虎','2026-12-06','2026-12-08',NULL);
+INSERT INTO "cards" VALUES('hSD11-004-U','虎金妃笑虎','U','hSD11','hsd11','スタートデッキ FLOW GLOW 推し 虎金妃笑虎','2026-12-06','2026-12-08',NULL);
 INSERT INTO "cards" VALUES('hSD11-005-U','虎金妃笑虎','U','hSD11','hsd11','スタートデッキ FLOW GLOW 推し 虎金妃笑虎','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hSD11/hSD11-005_U.png');
 INSERT INTO "cards" VALUES('hSD11-006-RR','虎金妃笑虎','RR','hSD11','hsd11','スタートデッキ FLOW GLOW 推し 虎金妃笑虎','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hSD11/hSD11-006_RR.png');
 INSERT INTO "cards" VALUES('hSD11-008-C','水宮枢','C','hSD11','hsd11','スタートデッキ FLOW GLOW 推し 虎金妃笑虎','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hSD11/hSD11-008_C.png');
@@ -2667,10 +2667,10 @@ INSERT INTO "cards" VALUES('hSD21-005-U','熱千めら','U','hSD21','hsd21','ス
 INSERT INTO "cards" VALUES('hSD21-008-U','熱千めらの拍子木','U','hSD21','hsd21','スタートデッキ FLOW GLOW 推し 虎金妃笑虎','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hSD21/hSD21-008_U.png');
 INSERT INTO "cards" VALUES('hSD21-002-C','熱千めら','C','hSD21','hsd21','スタートデッキ FLOW GLOW 推し 虎金妃笑虎','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hSD21/hSD21-002_C.png');
 INSERT INTO "cards" VALUES('hSD21-004-C','熱千めら','C','hSD21','hsd21','スタートデッキ FLOW GLOW 推し 虎金妃笑虎','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hSD21/hSD21-004_C.png');
-INSERT INTO "cards" VALUES('hYS01-001-OC','七詩ムメイ','OC','hYS01','hys01','スタートエールセット','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hYS01/hYS01-001_OC.png');
-INSERT INTO "cards" VALUES('hYS01-002-OC','兎田ぺこら','OC','hYS01','hys01','スタートエールセット','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hYS01/hYS01-002_OC.png');
-INSERT INTO "cards" VALUES('hYS01-003-OC','小鳥遊キアラ','OC','hYS01','hys01','スタートエールセット','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hYS01/hYS01-003_OC.png');
-INSERT INTO "cards" VALUES('hYS01-004-OC','星街すいせい','OC','hYS01','hys01','スタートエールセット','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hYS01/hYS01-004_OC.png');
+INSERT INTO "cards" VALUES('hYS01-001-OC','七詩ムメイ','OC','hYS01','hys01','スタートエールセット','2026-12-06','2026-12-08','/assets/card-img/hys01-001-oc.jpg');
+INSERT INTO "cards" VALUES('hYS01-002-OC','兎田ぺこら','OC','hYS01','hys01','スタートエールセット','2026-12-06','2026-12-08','/assets/card-img/hys01-002-oc.jpg');
+INSERT INTO "cards" VALUES('hYS01-003-OC','小鳥遊キアラ','OC','hYS01','hys01','スタートエールセット','2026-12-06','2026-12-08','/assets/card-img/hys01-003-oc.jpg');
+INSERT INTO "cards" VALUES('hYS01-004-OC','星街すいせい','OC','hYS01','hys01','スタートエールセット','2026-12-06','2026-12-08','/assets/card-img/hys01-004-oc.jpg');
 INSERT INTO "cards" VALUES('hY04-015-P','青エール〔星街すいせい〕','P','hY04','hy04','PRカード','2026-12-06','2026-12-08','/assets/card-img/hy04-015-p.jpg');
 INSERT INTO "cards" VALUES('hY03-018-P','赤エール〔小鳥遊キアラ〕','P','hY03','hy03','PRカード','2026-12-06','2026-12-08','/assets/card-img/hy03-018-p.jpg');
 INSERT INTO "cards" VALUES('hSD19-004-P','大空スバル','P','hSD19','hsd19','PRカード','2026-12-06','2026-12-08','/assets/card-img/hsd19-004-p.jpg');
