@@ -903,13 +903,17 @@ const newest = [...pubs].filter((c) => c.hasImage).sort((a, b) =>
 const indexChg = indexNow && indexPrev?.value
   ? (indexNow.value - indexPrev.value) / indexPrev.value * 100 : null;
 
-// ---------- 姉妹サイト相互リンク（2026-12-07 社長承認） ----------
+// ---------- 姉妹サイト相互リンク（2026-12-07 社長承認、2026-12-08 拡張） ----------
 // 置くのはトップとハブページだけ（全カードページのフッターには置かない）。
-// アイプリ観測所（https://aipri.kurousagi-investor.com/）は未公開のため載せていない。公開後にこの一覧へ追加する。
+// 2026-12-08 社長指示で相互リンク網を拡張：アイプリ観測所（2026-12-07公開済み）と
+// 本家ブログ「黒うさぎの秘密のアトリエ」・「ポイ活ラボ」を追加。AIブログは対象外。
 const SISTER_SITES = [
   { key: "rabuka", name: "ラブカ買取＆販売価格観測所", url: "https://rabuka.kurousagi-investor.com/", desc: "ラブライブ！カードゲーム（ラブカ）の販売価格・買取目安を毎日記録" },
   { key: "horoka", name: "ホロカ買取＆販売価格観測所", url: "https://horoka.kurousagi-investor.com/", desc: "ホロライブ オフィシャルカードゲーム（ホロカ）の販売価格・買取目安を毎日記録" },
   { key: "aikatsu", name: "アイカツカード買取＆相場観測所", url: "https://aikatsu.kurousagi-investor.com/", desc: "アイカツカードのフリマ相場・買取価格を毎日記録" },
+  { key: "aipri", name: "アイプリカード買取＆相場観測所", url: "https://aipri.kurousagi-investor.com/", desc: "アイプリカードの買取価格・フリマ相場を毎日記録" },
+  { key: "honke", name: "黒うさぎの秘密のアトリエ", url: "https://kurousagi-investor.com/", desc: "運営者の本家ブログ。資産運用とセミリタイアの記録" },
+  { key: "poikatsu", name: "ポイ活ラボ", url: "https://poikatsu-lab.blog/", desc: "ポイ活のお得な紹介プログラムを横断比較するサイト" },
 ];
 const sisterHtml = (selfKey) => `
 <h2>姉妹サイト</h2>
