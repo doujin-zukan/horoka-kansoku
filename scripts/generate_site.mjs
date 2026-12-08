@@ -490,6 +490,9 @@ nav.main{display:flex;gap:4px;flex-wrap:wrap}
 nav.main a{color:#44403c;font-size:14px;font-weight:600;padding:6px 12px;border-radius:999px}
 nav.main a:hover{background:#fef3c7;text-decoration:none}
 nav.main a.active{background:#f59e0b;color:#fff}
+nav.main .nav-sep{flex-basis:100%;border-top:1px solid #ece5d8;margin:6px 0 2px}
+nav.main .nav-subhead{flex-basis:100%;font-size:11px;font-weight:700;color:#a8a29e;letter-spacing:.1em;padding:2px 12px 0}
+nav.main a.nav-text{border-radius:10px}
 .mode-toggle{margin-left:auto;display:flex;background:#f1ead9;border-radius:999px;padding:3px}
 .mode-toggle a{font-size:13px;font-weight:700;color:#78716c;padding:4px 16px;border-radius:999px}
 .mode-toggle a.active{background:#fff;color:#b45309;box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -620,16 +623,26 @@ function navHtml(active, mode) {
   ];
   // ユーティリティ/法務系はメニュー（サイドバー相当）に集約し、
   // トップページ本体には出さない（2026-12-06 社長指示）。
-  const utilItems = [
+  // 2026-12-08 追加（社長指示）：姉妹サイトと案内もメニューへ集約する。
+  // 既存メニュー項目の配置は変えず、追加分はポケカ相場方式のグループ
+  // （区切り線＋小見出し＋テキスト行）で足す。姉妹サイトは今後増えて
+  // いく前提で、1サイト1リンクの行を足すだけの形にする。
+  const sisterGroup = `<div class="nav-sep"></div><div class="nav-subhead">姉妹サイト</div>`
+    + SISTER_SITES.filter((s) => s.key !== "horoka")
+        .map((s) => `<a class="nav-text" href="${s.url}">${s.name}</a>`).join("");
+  const infoItems = [
+    ["/about/", "このサイトについて"],
+    ["/chart-index/about/", "指数の説明"],
+    ["/pr/", "PR表記"],
     ["/privacy/", "プライバシーポリシー"],
     ["/contact/", "お問い合わせ"],
-    ["/pr/", "PR表記"],
   ];
+  const infoGroup = `<div class="nav-sep"></div>`
+    + infoItems.map(([href, label]) =>
+        `<a class="nav-text" href="${href}">${label}</a>`).join("");
   const main = items.map(([k, href, label]) =>
     `<a href="${href}"${k === active ? ' class="active"' : ""}>${label}</a>`
-  ).join("") + utilItems.map(([href, label]) =>
-    `<a href="${href}">${label}</a>`
-  ).join("");
+  ).join("") + sisterGroup + infoGroup;
   const icons = { home: "⌂", all: "▦", index: "↗", mylist: "★" };
   const bottom = items.map(([k, href, label]) =>
     `<a href="${href}"${k === active ? ' class="active"' : ""}><span class="ico">${icons[k]}</span>${label}</a>`
@@ -661,15 +674,10 @@ function layout({ title, desc, path: p, body, active = "", mode = "card",
                   extraHead = "", topPage = false }) {
   const fullTitle = title ? `${title} | ${SITE}` : SITE;
   const nav = navHtml(active, mode);
-  // トップページではフッターのユーティリティ系リンク（プライバシー/
-  // お問い合わせ）と連絡先メールを出さない。メニューから辿れる
-  // （2026-12-06 社長指示：トップに出すと見づらい）。
-  const footerNav = topPage
-    ? `<nav><a href="/about/">このサイトについて</a><a href="/chart-index/about/">指数の説明</a></nav>`
-    : `<nav><a href="/about/">このサイトについて</a><a href="/chart-index/about/">指数の説明</a><a href="/privacy/">プライバシーポリシー</a><a href="/contact/">お問い合わせ</a></nav>`;
-  const footerMail = topPage
-    ? ""
-    : `<p>お問い合わせ：<a href="mailto:a84@muse.ai">a84@muse.ai</a></p>\n`;
+  // フッターには案内リンク・出典/免責文を置かない（2026-12-08 社長指示）。
+  // 案内リンクはメニュー（navHtml）へ移設し、出典・免責の文章は
+  // /about/ ページに集約した。フッター要素自体は下部ナビとの
+  // クリアランス（padding）のため残す。
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -700,10 +708,7 @@ ${nav.toggle}
 ${ADSENSE_SLOT_HTML ? `<div class="ad-slot">${ADSENSE_SLOT_HTML}</div>\n` : ""}${body}
 </main>
 <footer><div class="inner">
-${footerNav}
-<p>価格データ出典：販売価格は<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>、買取目安は<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>、買取価格は<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>の公開価格、フリマ相場は<a href="https://paypayfleamarket.yahoo.co.jp/" rel="nofollow">Yahoo!フリマ</a>の出品価格（対象は高額カードのみ）を記録したものです。価格は記録時点のもので、現在の価格・在庫を保証しません。</p>
-<p>${SITE}は個人運営の非公式サイトです。ホロライブおよびホロライブ オフィシャルカードゲームの権利者とは関係ありません。カード画像は公式カードリスト（ホロライブ オフィシャルカードゲーム公式サイト）の画像を参照表示しています（一部のカードはカードラボの商品画像）。</p>
-${footerMail}</div></footer>
+</div></footer>
 <nav class="bottom-nav">${nav.bottom}</nav>
 <script src="/assets/app.js?v=${APP_V}"></script>
 </body>
@@ -948,7 +953,8 @@ const indexChg = indexNow && indexPrev?.value
   ? (indexNow.value - indexPrev.value) / indexPrev.value * 100 : null;
 
 // ---------- 姉妹サイト相互リンク（2026-12-07 社長承認、2026-12-08 拡張） ----------
-// 置くのはトップとハブページだけ（全カードページのフッターには置かない）。
+// リンクはメニュー（navHtml）にのみ置く（2026-12-08 社長指示で本文の
+// カード枠は廃止。姉妹サイトが今後増えていくため）。
 // 2026-12-08 社長指示で相互リンク網を拡張：アイプリ観測所（2026-12-07公開済み）と
 // 本家ブログ「黒うさぎの秘密のアトリエ」・「ポイ活ラボ」を追加。AIブログは対象外。
 const SISTER_SITES = [
@@ -960,11 +966,6 @@ const SISTER_SITES = [
   { key: "honke", name: "黒うさぎの秘密のアトリエ", url: "https://kurousagi-investor.com/", desc: "運営者の本家ブログ。資産運用とセミリタイアの記録" },
   { key: "poikatsu", name: "ポイ活ラボ", url: "https://poikatsu-lab.blog/", desc: "ポイ活のお得な紹介プログラムを横断比較するサイト" },
 ];
-const sisterHtml = (selfKey) => `
-<h2>姉妹サイト</h2>
-<div class="cards">${SISTER_SITES.filter((s) => s.key !== selfKey).map((s) =>
-  `<div class="card"><div class="name"><a href="${s.url}">${s.name}</a></div><div class="muted">${s.desc}</div></div>`).join("")}</div>`;
-
 // ---------- クライアント用データ ----------
 const clientData = {
   generated: today,
@@ -1038,7 +1039,7 @@ ${fallers.length
   `<a class="chip rarity" href="/rarity/${slug(r)}/">${esc(r)}（${ms.length}）</a>`).join(" ")}</p>
 
 ${(RAKUTEN_GOODS.items || []).length ? `<h2>ホロカ関連商品</h2>
-<div class="hscroll hscroll-goods">${(RAKUTEN_GOODS.items || []).map((g) => goodsHtml(g)).join("")}</div>` : ""}${sisterHtml("horoka")}`,
+<div class="hscroll hscroll-goods">${(RAKUTEN_GOODS.items || []).map((g) => goodsHtml(g)).join("")}</div>` : ""}`,
   { active: "home", topPage: true });
 
 // ---------- カード一覧 ----------
@@ -1200,7 +1201,7 @@ page("box/index.html", "/box/", "未開封BOX・デッキ相場",
 </div>
 <p style="margin-top:14px"><a class="btn ghost" href="/box/chart-index/">BOX指数を見る →</a></p>
 <h2>BOX・デッキ一覧（価格の高い順）</h2>
-<div class="cards">${boxes.map((b, i) => boxHtml(b, i + 1)).join("")}</div>${sisterHtml("horoka")}`,
+<div class="cards">${boxes.map((b, i) => boxHtml(b, i + 1)).join("")}</div>`,
   { mode: "box" });
 
 page("box/chart-index/index.html", "/box/chart-index/", "BOX指数",
@@ -1456,13 +1457,13 @@ page("pack/index.html", "/pack/", "弾（パック）一覧",
 `<h1>弾（パック）一覧</h1>
 <p class="muted">収録カードを弾ごとに見る。</p>
 <div class="cards">${packList.map((p) =>
-  `<div class="card"><div class="name"><a href="/pack/${p.key}/">${esc(p.name)}</a></div><div class="muted">${p.members.length}種収録</div></div>`).join("")}</div>${sisterHtml("horoka")}`);
+  `<div class="card"><div class="name"><a href="/pack/${p.key}/">${esc(p.name)}</a></div><div class="muted">${p.members.length}種収録</div></div>`).join("")}</div>`);
 page("rarity/index.html", "/rarity/", "レアリティ一覧",
 `ホロカのレアリティ一覧。全${rarityList.length}種、各レアリティの収録カードの販売価格・買取目安を観測中。`,
 `<h1>レアリティ一覧</h1>
 <p class="muted">収録カードをレアリティごとに見る。</p>
 <p>${rarityList.map(([r, ms]) =>
-  `<a class="chip rarity" href="/rarity/${slug(r)}/">${esc(r)}（${ms.length}）</a>`).join(" ")}</p>${sisterHtml("horoka")}`);
+  `<a class="chip rarity" href="/rarity/${slug(r)}/">${esc(r)}（${ms.length}）</a>`).join(" ")}</p>`);
 
 // ---------- 弾別・レアリティ別 ----------
 for (const p of packList) {
@@ -1511,7 +1512,7 @@ page("about/index.html", "/about/", "このサイトについて",
 <h2>価格データの出典</h2>
 <ul>
 <li><b>販売価格</b>：<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>のオンラインショップ公開価格</li>
-<li><b>カード画像</b>：カードラボの商品画像を参照表示しています</li>
+<li><b>カード画像</b>：公式カードリスト（ホロライブ オフィシャルカードゲーム公式サイト）の画像を参照表示しています（一部のカードはカードラボの商品画像）</li>
 <li><b>買取目安</b>：<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>の高額買取目安表。実店舗の買取価格ではなく、相場の目安として表示しています。販売価格とは出典が異なるため、カードによっては買取目安が販売価格を上回る場合があります（公表値をそのまま記録しています）</li>
 <li><b>買取価格</b>：<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>の買取価格表。カードラボの買取店舗が公表する実際の買取価格です。買取目安（PRICE BASE）とあわせて、カードページに出典付きで併記しています</li>
 <li><b>フリマ相場</b>：<a href="https://paypayfleamarket.yahoo.co.jp/" rel="nofollow">Yahoo!フリマ</a>の出品中価格の統計（平均・中央値・出品数）。現在価格10,000円以上の公開カードを対象に、タイトルに型番が明記された出品だけを同定して集計しています（セット売り・鑑定品は除く）</li>
