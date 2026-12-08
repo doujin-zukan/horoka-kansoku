@@ -99,10 +99,10 @@ INSERT INTO "cards" VALUES('hBP09-081-SR','雪花ラミィ','SR','hBP09','hbp09'
 INSERT INTO "cards" VALUES('hBP09-083-SR','雪花ラミィ','SR','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-083_SR.png');
 INSERT INTO "cards" VALUES('hBP09-086-SR','夏色まつり','SR','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-086_SR.png');
 INSERT INTO "cards" VALUES('hBP09-088-SR','桃鈴ねね','SR','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-088_SR.png');
-INSERT INTO "cards" VALUES('hBP09-009-S','Debut〈大空スバル〉','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08',NULL);
+INSERT INTO "cards" VALUES('hBP09-009-S','Debut〈大空スバル〉','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-009_S.png');
 INSERT INTO "cards" VALUES('hBP09-032-S','大神ミオ','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-032_S.png');
 INSERT INTO "cards" VALUES('hBP09-048-S','ハコス・ベールズ','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-048_S.png');
-INSERT INTO "cards" VALUES('hBP09-052-S','Debut〈常闇トワ〉','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08',NULL);
+INSERT INTO "cards" VALUES('hBP09-052-S','Debut〈常闇トワ〉','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-052_S.png');
 INSERT INTO "cards" VALUES('hBP09-054-S','常闇トワ','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-054_S.png');
 INSERT INTO "cards" VALUES('hBP09-059-S','ムーナ・ホシノヴァ','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-059_S.png');
 INSERT INTO "cards" VALUES('hBP09-060-S','ムーナ・ホシノヴァ','S','hBP09','hbp09','ボリュームヴォルテックス','2026-12-06','2026-12-08','https://hololive-official-cardgame.com/wp-content/images/cardlist/hBP09/hBP09-060_S.png');
@@ -1089,7 +1089,7 @@ INSERT INTO "cards" VALUES('hSD03-002-P','猫又おかゆ(ホイル)','P','hSD03
 INSERT INTO "cards" VALUES('hSD03-003-P','猫又おかゆ','P','hSD03','hsd03','プロモーションカード','2026-12-06','2026-12-08','/assets/card-img/hsd03-003-p.jpg');
 INSERT INTO "cards" VALUES('hBP01-102-P','アイドルマイク(ホイル)','P','hBP01','hbp01','PRカード','2026-12-06','2026-12-08','/assets/card-img/hbp01-102-p.jpg');
 INSERT INTO "cards" VALUES('hBP03-107-P','35P(ホイル)','P','hBP03','hbp03','プロモーションカード','2026-12-06','2026-12-08','/assets/card-img/hbp03-107-p.jpg');
-INSERT INTO "cards" VALUES('hBP03-088-P','凸待ち(ホイル/夏色まつり)','P','hBP03','hbp03','プロモーションカード','2026-12-06','2026-12-08','/assets/card-img/hbp03-088-p.jpg');
+INSERT INTO "cards" VALUES('hBP03-088-P','凸待ち(ホイル/森カリオペ)','P','hBP03','hbp03','プロモーションカード','2026-12-06','2026-12-08','/assets/card-img/hbp03-088-p.jpg');
 INSERT INTO "cards" VALUES('hBP02-029-P','宝鐘マリン(ホイル)','P','hBP02','hbp02','PRカード','2026-12-06','2026-12-08','/assets/card-img/hbp02-029-p.jpg');
 INSERT INTO "cards" VALUES('hBP02-043-P','紫咲シオン(ホイル)','P','hBP02','hbp02','PRカード','2026-12-06','2026-12-08','/assets/card-img/hbp02-043-p.jpg');
 INSERT INTO "cards" VALUES('hBP02-028-P','宝鐘マリン(1stアルバム封入特典)','P','hBP02','hbp02','PRカード','2026-12-06','2026-12-08','/assets/card-img/hbp02-028-p.jpg');
@@ -8385,6 +8385,15 @@ INSERT INTO "prices" VALUES('hSD12-006-R','clabo','2026-12-07',180,3);
 INSERT INTO "prices" VALUES('hBP05-002-OSR','clabo','2026-12-08',120,8);
 INSERT INTO "prices" VALUES('hSD01-001-OSR','clabo','2026-12-08',80,10);
 INSERT INTO "prices" VALUES('hSD01-002-OSR','clabo','2026-12-08',80,4);
+INSERT INTO "prices" VALUES('hBP07-049-UR','clabo','2026-12-08',1680,3);
+INSERT INTO "prices" VALUES('hBP09-049-SR','clabo','2026-12-08',180,9);
+INSERT INTO "prices" VALUES('hBP09-040-S','clabo','2026-12-08',280,1);
+INSERT INTO "prices" VALUES('hBP09-103-S','clabo','2026-12-08',80,5);
+INSERT INTO "prices" VALUES('hBP09-104-S','clabo','2026-12-08',80,7);
+INSERT INTO "prices" VALUES('hBP09-006-OSR','clabo','2026-12-08',280,16);
+INSERT INTO "prices" VALUES('hBP09-086-P','clabo','2026-12-08',NULL,0);
+INSERT INTO "prices" VALUES('hBP03-088-P','clabo','2026-12-08',13800,2);
+INSERT INTO "prices" VALUES('box-358636','clabo-box','2026-12-08',5280,52);
 CREATE TABLE runs (
   date TEXT NOT NULL,
   source TEXT NOT NULL,
@@ -8406,8 +8415,8 @@ INSERT INTO "runs" VALUES('2026-12-07','selfhost',0,0,'official=0 clabo=0 null=0
 INSERT INTO "runs" VALUES('2026-12-07','furima',0,60,'cards=93 with_price=0 errors=0 rate_limited=0 interval=6.0s done=0/0 resumed=79');
 INSERT INTO "runs" VALUES('2026-12-08','pricebase',397,0,'unique=384');
 INSERT INTO "runs" VALUES('2026-12-08','kaitori',1171,0,'unique=1121');
-INSERT INTO "runs" VALUES('2026-12-08','clabo',3211,3,'unique=2806');
-INSERT INTO "runs" VALUES('2026-12-08','clabo-box',18,0,'unique=18');
-INSERT INTO "runs" VALUES('2026-12-08','selfhost',28,4,'official=0 clabo=4 null=7 kept=621 upgraded=0 error=0');
+INSERT INTO "runs" VALUES('2026-12-08','clabo',3211,8,'unique=2806');
+INSERT INTO "runs" VALUES('2026-12-08','clabo-box',18,1,'unique=18');
+INSERT INTO "runs" VALUES('2026-12-08','selfhost',24,0,'official=0 clabo=0 null=7 kept=625 upgraded=0 error=0');
 INSERT INTO "runs" VALUES('2026-12-08','furima',79,0,'cards=93 with_price=8 errors=0 rate_limited=0 interval=6.0s done=79/79 resumed=0');
 COMMIT;
