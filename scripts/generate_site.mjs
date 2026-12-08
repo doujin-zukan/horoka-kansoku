@@ -205,6 +205,16 @@ for (const c of byCode.values()) {
   c.sellKnown = lastKnownRow(c.hist.clabo); // 表示専用フォールバック
   c.buy = latest(c.hist.pricebase);
   c.buyKaitori = latest(c.hist.kaitori);
+  // 表示用の買取値（2026-12-08 社長指示で優先順位を逆転）：基本は
+  // カードラボ買取（kaitori）の実価格を「買取価格」として表示し、無い
+  // 場合だけ PRICE BASE の「買取目安」に落とす。販売価格（カードラボ）
+  // と同店同士で比較できる形が自然なため。これは表示専用の派生値で、
+  // 買い時判定・変動率・指数などの内部計算（c.buy / baseHist ベース）
+  // は従来どおり変えていない（判定が目安ベースのままのカードでは、
+  // 表示する買取値と判定の基準が異なる）。
+  c.buyDisp = [c.buyKaitori, c.buy]
+    .find((r) => r && r.price != null) ?? null;
+  c.buyDispLabel = c.buyDisp && c.buyDisp !== c.buy ? "買取価格" : "買取目安";
   c.furima = latest(c.fstats);
   c.judge = judge(c);
   const bh = baseHist(c);
@@ -747,6 +757,14 @@ function thumbHtml(item, cls = "thumb") {
   }
   return `<span class="${cls} ph"${phStyle}>画像なし</span>`;
 }
+// 判定バッジの描画。key="none"（価格未取得）は描画しない（2026-12-08
+// 社長指示：在庫が無いだけなのに当サイトのエラーのように見えるため）。
+// 判定そのもの（judge() の key/label の計算）は従来どおりで、変えるのは
+// 描画だけ。
+function judgeBadge(j, extra = "") {
+  return j.key === "none" ? ""
+    : `<span class="badge ${j.key}"${extra}>${esc(j.label)}</span>`;
+}
 function cardHtml(c, rank = null, thumbCls = "thumb") {
   const bh = baseHist(c);
   return `<div class="card">
@@ -756,9 +774,9 @@ function cardHtml(c, rank = null, thumbCls = "thumb") {
 <span class="chip rarity">${esc(c.rarity)}</span><span class="chip">${esc(c.pack_name)}</span>
 </div></div>
 <div class="price-row"><span>販売価格</span><span><b>${yen(c.sell?.price ?? c.sellKnown?.price ?? null)}</b> ${chgBadge(c.chg1)}</span></div>
-<div class="price-row"><span>${c.buy ? "買取目安" : c.buyKaitori ? "買取価格" : "買取目安"}</span><b>${yen(c.buy?.price ?? c.buyKaitori?.price ?? null)}</b></div>
+<div class="price-row"><span>${c.buyDispLabel}</span><b>${yen(c.buyDisp?.price ?? null)}</b></div>
 ${sparkline(bh)}
-<div style="margin-top:8px"><span class="badge ${c.judge.key}">${esc(c.judge.label)}</span></div>
+${c.judge.key === "none" ? "" : `<div style="margin-top:8px">${judgeBadge(c.judge)}</div>`}
 </div>`;
 }
 function boxHtml(b, rank = null) {
@@ -909,9 +927,13 @@ const clientData = {
     sellDisp: c.sell?.price ?? c.sellKnown?.price ?? null,
     buy: c.buy?.price ?? null,
     buyK: c.buyKaitori?.price ?? null,
+    buyDisp: c.buyDisp?.price ?? null,
+    buyDispLabel: c.buyDispLabel,
     stock: c.sell?.stock ?? null,
     chg1: c.chg1, chg7: c.chg7, chg30: c.chg30,
-    judgeKey: c.judge.key, judgeLabel: c.judge.label,
+    judgeKey: c.judge.key,
+    // key="none"（価格未取得）のラベルはクライアントへも渡さない
+    judgeLabel: c.judge.key === "none" ? "" : c.judge.label,
     url: `/card/${slug(c.code)}/`,
     hist: baseHist(c).map((h) => [h.date, h.price]),
   })),
@@ -984,7 +1006,7 @@ page("all-card/index.html", "/all-card/", "カード一覧",
 <select id="sort" aria-label="並び替え">
 <option value="sell-desc">販売価格が高い順</option>
 <option value="sell-asc">販売価格が安い順</option>
-<option value="buy-desc">買取目安が高い順</option>
+<option value="buy-desc">買取価格が高い順</option>
 <option value="chg-desc">変動率（前日比）が高い順</option>
 <option value="chg-asc">変動率（前日比）が低い順</option>
 <option value="name">名前順</option>
@@ -1004,8 +1026,7 @@ page("all-card/index.html", "/all-card/", "カード一覧",
   var shown = 60, current = DATA;
   function yen(n){ return n==null ? '—' : '¥' + n.toLocaleString('ja-JP'); }
   function buyRow(c){
-    var label = c.buy!=null ? '買取目安' : (c.buyK!=null ? '買取価格' : '買取目安');
-    return '<div class="price-row"><span>'+label+'</span><b>'+yen(c.buy!=null?c.buy:c.buyK)+'</b></div>';
+    return '<div class="price-row"><span>'+c.buyDispLabel+'</span><b>'+yen(c.buyDisp)+'</b></div>';
   }
   function chg(p){
     if (p==null) return '';
@@ -1034,7 +1055,7 @@ page("all-card/index.html", "/all-card/", "カード一覧",
       '<div class="price-row"><span>販売価格</span><span><b>'+yen(c.sellDisp)+'</b> '+chg(c.chg1)+'</span></div>' +
       buyRow(c) +
       spark(c.hist) +
-      '<div style="margin-top:8px"><span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span></div></div>';
+      (c.judgeKey==='none' ? '' : '<div style="margin-top:8px"><span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span></div>')+'</div>';
     }).join('');
     more.style.display = current.length > shown ? '' : 'none';
   }
@@ -1051,7 +1072,7 @@ page("all-card/index.html", "/all-card/", "カード一覧",
     current.sort(function(a,b){
       if (key==='sell-desc') return (b.sell??-1)-(a.sell??-1);
       if (key==='sell-asc') return (a.sell??1e12)-(b.sell??1e12);
-      if (key==='buy-desc') return ((b.buy??b.buyK)??-1)-((a.buy??a.buyK)??-1);
+      if (key==='buy-desc') return (b.buyDisp??-1)-(a.buyDisp??-1);
       if (key==='chg-desc') return (b.chg1??-1e9)-(a.chg1??-1e9);
       if (key==='chg-asc') return (a.chg1??1e9)-(b.chg1??1e9);
       return a.name.localeCompare(b.name,'ja');
@@ -1303,8 +1324,8 @@ selected.map(function(code){
 var c = byCode[code];
 function chg(p){ return p==null?'—':(p>0?'+':'')+p.toFixed(1)+'%';}
 return '<tr><td>'+(c.img? '<img class="thumb-s" width="32" height="45" style="width:32px;height:45px;object-fit:cover" src="'+c.img+'" alt="" loading="lazy">': '')+'<a href="'+c.url+'">'+c.name+'</a><div class="code small muted">'+c.code+'</div></td>' +
-'<td>'+yen(c.sellDisp)+'</td><td>'+yen(c.buy!=null?c.buy:c.buyK)+(c.buy==null&&c.buyK!=null?'<div class="small muted">買取価格</div>':'')+'</td><td>'+chg(c.chg1)+'</td><td>'+chg(c.chg7)+'</td>' +
-'<td><span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span></td></tr>';
+'<td>'+yen(c.sellDisp)+'</td><td>'+yen(c.buyDisp)+(c.buyDisp!=null&&c.buyDispLabel==='買取価格'?'<div class="small muted">買取価格</div>':'')+'</td><td>'+chg(c.chg1)+'</td><td>'+chg(c.chg7)+'</td>' +
+'<td>'+(c.judgeKey==='none'?'':'<span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span>')+'</td></tr>';
 }).join('') + '</table>';
 }
 var init = new URLSearchParams(location.search).get('c');
@@ -1333,8 +1354,7 @@ var boxes = {}; window.HOROKA_DATA.boxes.forEach(function(b){ boxes[b.code]=b;})
 var results = document.getElementById('results'), empty = document.getElementById('empty');
 function yen(n){ return n==null? '—': '¥' + n.toLocaleString('ja-JP');}
 function buyRow(c){
-var label = c.buy!=null? '買取目安': (c.buyK!=null? '買取価格': '買取目安');
-return '<div class="price-row"><span>'+label+'</span><b>'+yen(c.buy!=null?c.buy:c.buyK)+'</b></div>';
+return '<div class="price-row"><span>'+c.buyDispLabel+'</span><b>'+yen(c.buyDisp)+'</b></div>';
 }
 function chg(p){
 if (p==null) return '';
@@ -1358,7 +1378,7 @@ return '<div class="card"><div class="card-top">' + thumb(c) + '<div class="card
 '<span class="chip rarity">'+c.rarity+'</span><span class="chip">'+c.pack+'</span></div></div>' +
 '<div class="price-row"><span>販売価格</span><span><b>'+yen(c.sellDisp)+'</b> '+chg(c.chg1)+'</span></div>' +
 buyRow(c) +
-'<div style="margin-top:8px"><span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span> ' +
+'<div style="margin-top:8px">'+(c.judgeKey==='none'?'':'<span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span> ') +
 '<button class="btn ghost" type="button" data-remove="'+code+'" style="padding:4px 12px;font-size:12px">外す</button></div></div>';
 }
 if (boxes[code]) {
@@ -1401,7 +1421,7 @@ const sellSub = c.sell?.price != null
   ? `在庫 ${c.sell.stock?? "—"}枚／${c.sell.date}記録`
   : c.sellKnown
     ? `${c.sellKnown.date}記録の価格／現在 在庫${c.sell?.stock ?? 0}枚`
-    : c.sell? `在庫 ${c.sell.stock?? "—"}枚／${c.sell.date}記録`: "価格未取得";
+    : c.sell? `在庫 ${c.sell.stock?? "—"}枚／${c.sell.date}記録`: "";
 page(`card/${slug(c.code)}/index.html`, `/card/${slug(c.code)}/`,
 `${c.name}${c.code} の価格`,
 `${c.name}（${c.code}）の販売価格・買取目安と価格推移、買い時判定。`,
@@ -1417,15 +1437,15 @@ ${SERIES_NAMES[c.series]? `<span class="chip series">${esc(SERIES_NAMES[c.series
 <div class="muted small">${sellSub} ${chgBadge(changePct(c.hist.clabo, 1), "前日比 ")}</div></div>
 <div class="card"><div class="muted">買取目安（PRICE BASE）</div>
 <div class="big-price">${c.buy? yen(c.buy.price): "—"}</div>
-<div class="muted small">${c.buy? `${c.buy.date}記録`: "価格表示なし"} ${chgBadge(changePct(c.hist.pricebase, 1), "前日比 ")}</div></div>
+<div class="muted small">${c.buy? `${c.buy.date}記録`: ""} ${chgBadge(changePct(c.hist.pricebase, 1), "前日比 ")}</div></div>
 <div class="card"><div class="muted">買取価格（カードラボ買取）</div>
 <div class="big-price">${c.buyKaitori? yen(c.buyKaitori.price): "—"}</div>
-<div class="muted small">${c.buyKaitori? `${c.buyKaitori.date}記録／募集 ${c.buyKaitori.stock == null? "受付中": c.buyKaitori.stock + "枚まで"}`: "価格表示なし"} ${chgBadge(changePct(c.hist.kaitori, 1), "前日比 ")}</div></div>
+<div class="muted small">${c.buyKaitori? `${c.buyKaitori.date}記録／募集 ${c.buyKaitori.stock == null? "受付中": c.buyKaitori.stock + "枚まで"}`: ""} ${chgBadge(changePct(c.hist.kaitori, 1), "前日比 ")}</div></div>
 ${c.fstats.length? `<div class="card"><div class="muted">フリマ相場（Yahoo!フリマ）</div>
 <div class="big-price">${c.furima && c.furima.count > 0? yen(c.furima.median): "—"}</div>
 <div class="muted small">${c.furima && c.furima.count > 0? `中央値／平均 ${yen(c.furima.mean)}／出品 ${c.furima.count}件／${c.furima.date}記録`: `出品なし（${c.furima? c.furima.date: ""}確認）`}</div></div>`: ""}
 <div class="card"><div class="muted">買い時判定（${srcLabel}ベース）</div>
-<div style="margin:8px 0"><span class="badge ${j.key}" style="font-size:16px;padding:3px 14px">${esc(j.label)}</span></div>
+${j.key === "none" ? "" : `<div style="margin:8px 0">${judgeBadge(j, ' style="font-size:16px;padding:3px 14px"')}</div>`}
 <div class="muted small">${esc(j.reason || "")}</div></div>
 <div class="card"><div class="muted">統計（${srcLabel}）</div>
 <div class="price-row"><span>最安</span><b>${prices.length? yen(Math.min(...prices)): "—"}</b></div>
@@ -1473,17 +1493,17 @@ page("ranking/index.html", "/ranking/", "高額ランキング",
 <h2>販売価格（カードラボ）</h2>
 <table><tr><th>順位</th><th>カード</th><th>レアリティ</th><th>販売価格</th><th>前日比</th><th>判定</th></tr>
 ${bySellDesc.filter((c) => c.sell).slice(0, 100).map((c, i) =>
-`<tr><td><span class="rank-badge${i < 3? " r" + (i + 1): ""}">${i + 1}</span></td><td>${thumbHtml(c, "thumb-s")}<a href="/card/${slug(c.code)}/">${esc(c.name)}</a><div class="code small muted">${esc(c.code)}</div></td><td>${esc(c.rarity)}</td><td><b>${yen(c.sell.price ?? c.sellKnown?.price ?? null)}</b></td><td>${chgBadge(c.chg1) || "—"}</td><td><span class="badge ${c.judge.key}">${esc(c.judge.label)}</span></td></tr>`).join("")}
+`<tr><td><span class="rank-badge${i < 3? " r" + (i + 1): ""}">${i + 1}</span></td><td>${thumbHtml(c, "thumb-s")}<a href="/card/${slug(c.code)}/">${esc(c.name)}</a><div class="code small muted">${esc(c.code)}</div></td><td>${esc(c.rarity)}</td><td><b>${yen(c.sell.price ?? c.sellKnown?.price ?? null)}</b></td><td>${chgBadge(c.chg1) || "—"}</td><td>${judgeBadge(c.judge)}</td></tr>`).join("")}
 </table>
 <h2>買取目安（PRICE BASE）</h2>
 <table><tr><th>順位</th><th>カード</th><th>レアリティ</th><th>買取目安</th><th>判定</th></tr>
 ${byBuyDesc.filter((c) => c.buy).slice(0, 100).map((c, i) =>
-`<tr><td><span class="rank-badge${i < 3? " r" + (i + 1): ""}">${i + 1}</span></td><td>${thumbHtml(c, "thumb-s")}<a href="/card/${slug(c.code)}/">${esc(c.name)}</a><div class="code small muted">${esc(c.code)}</div></td><td>${esc(c.rarity)}</td><td><b>${yen(c.buy.price)}</b></td><td><span class="badge ${c.judge.key}">${esc(c.judge.label)}</span></td></tr>`).join("")}
+`<tr><td><span class="rank-badge${i < 3? " r" + (i + 1): ""}">${i + 1}</span></td><td>${thumbHtml(c, "thumb-s")}<a href="/card/${slug(c.code)}/">${esc(c.name)}</a><div class="code small muted">${esc(c.code)}</div></td><td>${esc(c.rarity)}</td><td><b>${yen(c.buy.price)}</b></td><td>${judgeBadge(c.judge)}</td></tr>`).join("")}
 </table>
 <h2>買取価格（カードラボ買取）</h2>
 <table><tr><th>順位</th><th>カード</th><th>レアリティ</th><th>買取価格</th><th>判定</th></tr>
 ${byBuyKaitoriDesc.filter((c) => c.buyKaitori).slice(0, 100).map((c, i) =>
-`<tr><td><span class="rank-badge${i < 3? " r" + (i + 1): ""}">${i + 1}</span></td><td>${thumbHtml(c, "thumb-s")}<a href="/card/${slug(c.code)}/">${esc(c.name)}</a><div class="code small muted">${esc(c.code)}</div></td><td>${esc(c.rarity)}</td><td><b>${yen(c.buyKaitori.price)}</b></td><td><span class="badge ${c.judge.key}">${esc(c.judge.label)}</span></td></tr>`).join("")}
+`<tr><td><span class="rank-badge${i < 3? " r" + (i + 1): ""}">${i + 1}</span></td><td>${thumbHtml(c, "thumb-s")}<a href="/card/${slug(c.code)}/">${esc(c.name)}</a><div class="code small muted">${esc(c.code)}</div></td><td>${esc(c.rarity)}</td><td><b>${yen(c.buyKaitori.price)}</b></td><td>${judgeBadge(c.judge)}</td></tr>`).join("")}
 </table>`);
 
 // ---------- 弾・レアリティの一覧ハブ ----------
