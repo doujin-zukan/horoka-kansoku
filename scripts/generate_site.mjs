@@ -895,8 +895,11 @@ function page(relPath, urlPath, title, desc, body, opts = {}) {
 }
 
 // ---------- トップ ----------
-const bySellDesc = [...pubs].sort((a, b) =>
-  (b.sell?.price ?? b.buy?.price ?? 0) - (a.sell?.price ?? a.buy?.price ?? 0));
+// 並び順のキーは表示する販売価格（sell ?? sellKnown）と必ず一致させる。
+// 在庫0で最新価格が NULL のとき別ソース（買取目安）で代用すると、表示価格と
+// 順位が矛盾する（2026-12-08 ラブカで社長発見：2位¥69,800／3位¥118,000 の逆転）。
+const sellKey = (c) => c.sell?.price ?? c.sellKnown?.price ?? 0;
+const bySellDesc = [...pubs].sort((a, b) => sellKey(b) - sellKey(a));
 const byBuyDesc = [...pubs].sort((a, b) =>
   (b.buy?.price ?? 0) - (a.buy?.price ?? 0));
 const byBuyKaitoriDesc = [...pubs].sort((a, b) =>
@@ -1117,8 +1120,8 @@ page("all-card/index.html", "/all-card/", "カード一覧",
     });
     var key = sort.value;
     current.sort(function(a,b){
-      if (key==='sell-desc') return (b.sell??-1)-(a.sell??-1);
-      if (key==='sell-asc') return (a.sell??1e12)-(b.sell??1e12);
+      if (key==='sell-desc') return (b.sellDisp??-1)-(a.sellDisp??-1);
+      if (key==='sell-asc') return (a.sellDisp??1e12)-(b.sellDisp??1e12);
       if (key==='buy-desc') return (b.buyDisp??-1)-(a.buyDisp??-1);
       if (key==='chg-desc') return (b.chg1??-1e9)-(a.chg1??-1e9);
       if (key==='chg-asc') return (a.chg1??1e9)-(b.chg1??1e9);
@@ -1378,7 +1381,7 @@ return '<tr><td>'+(c.img? '<img class="thumb-s" width="32" height="45" style="wi
 var init = new URLSearchParams(location.search).get('c');
 if (init) init.split(',').forEach(function(code){ if (byCode[code] && selected.length<4) selected.push(code);});
 if (!selected.length) {
-DATA.slice().sort(function(a,b){ return (b.sell??0)-(a.sell??0);})
+DATA.slice().sort(function(a,b){ return (b.sellDisp??0)-(a.sellDisp??0);})
 .slice(0,2).forEach(function(c){ selected.push(c.code);});
 }
 draw();
@@ -1571,7 +1574,7 @@ page("rarity/index.html", "/rarity/", "レアリティ一覧",
 // ---------- 弾別・レアリティ別 ----------
 for (const p of packList) {
 const members = [...p.members].sort((a, b) =>
-(b.sell?.price?? b.buy?.price?? 0) - (a.sell?.price?? a.buy?.price?? 0));
+sellKey(b) - sellKey(a));
 page(`pack/${p.key}/index.html`, `/pack/${p.key}/`, p.name,
 `${p.name}収録カードの販売価格・買取目安と価格推移。${members.length}種収録。`,
 `<h1>${esc(p.name)}</h1>
@@ -1580,7 +1583,7 @@ page(`pack/${p.key}/index.html`, `/pack/${p.key}/`, p.name,
 }
 for (const [r, members0] of rarityList) {
 const members = [...members0].sort((a, b) =>
-(b.sell?.price?? b.buy?.price?? 0) - (a.sell?.price?? a.buy?.price?? 0));
+sellKey(b) - sellKey(a));
 page(`rarity/${slug(r)}/index.html`, `/rarity/${slug(r)}/`,
 `レアリティ ${r}`,
 `ホロカ ${r} の販売価格・買取目安と価格推移。${members.length}種収録。`,
@@ -1731,6 +1734,36 @@ writePage("sitemap.xml",
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
   sitemapUrls.map((u) => `<url><loc>${ORIGIN}${u}</loc><lastmod>${today}</lastmod></url>`).join("\n") +
   `\n</urlset>\n`);
+
+// ---------- ランキング整合ガード（PDCA 2026-12-08） ----------
+// 高額ランキングは「表示する販売価格」の降順でなければならない。
+// 並びキーと表示値が食い違うと順位と金額が矛盾して見える（2026-12-08
+// 社長発見：在庫0で最新価格NULLのカードの並びキーに買取目安が代入され、
+// 2位¥69,800／3位¥118,000 の逆転が発生）。bySellDesc の表示価格が
+// 全件を通して降順になっていることを生成のたびに総点検する。
+{
+  const dispSell = (c) => c.sell?.price ?? c.sellKnown?.price ?? null;
+  let prev = Infinity;
+  const badOrder = [];
+  for (const c of bySellDesc) {
+    const v = dispSell(c);
+    if (v == null) continue;
+    if (v > prev) badOrder.push(`${c.code} ¥${v}`);
+    else prev = v;
+  }
+  console.log(`[品質ガード] 高額ランキング表示価格の降順違反: ${badOrder.length} 件`);
+  if (badOrder.length) {
+    const l = `高額ランキング表示価格の降順違反 ${badOrder.length} 件: ` + badOrder.join(", ");
+    console.log(`::warning::[品質ガード] ${l}`);
+    console.warn(`⚠⚠⚠ [品質ガード] ${l}`);
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      try {
+        fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+          `\n### ⚠ 品質ガード警告\n- ${l}\n`);
+      } catch { /* サマリー書き込み失敗はビルドを止めない */ }
+    }
+  }
+}
 
 console.log(`generated: ${sitemapUrls.length} pages (cards=${pubs.length}, boxes=${boxes.length}, packs=${packList.length}, rarities=${rarityList.length}, indexMembers=${indexMembers.length}) -> ${DIST}`);
 
