@@ -1665,6 +1665,21 @@ if (fs.existsSync(CARD_IMG_SRC)) {
       fs.copyFileSync(path.join(CARD_IMG_SRC, fn), path.join(dst, fn));
     }
   }
+  // カード/BOX画像のブラウザキャッシュ再検証（2026-12-09）:
+  // Xserver のブラウザキャッシュ設定が画像に max-age=31536000（1年）を
+  // 付けるため、差し替えた画像が訪問者のブラウザに届かない事故が起きた
+  // （ホロカ hBP01-004-P）。画像URLは変えず（SEO配慮）、このディレクトリ
+  // だけ .htaccess で再検証ありに上書きする（Xserver 公式仕様で
+  // .htaccess の Cache-Control/Expires がパネル設定より優先される）。
+  // 未変更時は Last-Modified の再検証で 304 になり転送は安い。
+  fs.writeFileSync(path.join(dst, ".htaccess"),
+    "<IfModule mod_headers.c>\n" +
+    "  Header set Cache-Control \"no-cache\"\n" +
+    "</IfModule>\n" +
+    "<IfModule mod_expires.c>\n" +
+    "  ExpiresActive On\n" +
+    "  ExpiresDefault \"access plus 0 seconds\"\n" +
+    "</IfModule>\n");
 }
 // サイトアイコンを dist ルートへ配置する。
 // アイコンは当面ラブカ観測所のものを仮流用（assets/icon/*.b64）。後でホロカ用に差し替える。
