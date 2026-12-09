@@ -1134,6 +1134,14 @@ def selfhost_images(conn, today):
             if table == "cards" else None
         if official and official not in candidates:
             candidates.append(official)
+        if table == "cards" and rarity == "P" and model:
+            # Pレアリティの公式画像は cardlist/hPR/ フォルダにもある
+            # （2026-12-09 発見。従来は <弾> フォルダしか見ておらず、
+            # hBP01-004-P 等で「公式に無い」と誤判定していた）。
+            hpr = ("https://hololive-official-cardgame.com/wp-content/"
+                   "images/cardlist/hPR/%s_P.png" % model)
+            if hpr not in candidates:
+                candidates.append(hpr)
         kv = kaitori_variant_urls(name) if table == "cards" else []
         cv = clabo_variant_urls(name)
         ordered = []
