@@ -14,8 +14,9 @@ const SITE = "ホロカ買取＆販売価格観測所";
 const ORIGIN = "https://horoka.kurousagi-investor.com";
 
 // AdSense差し込み口: 既定値は仮でホロカ観測所のユニットを流用。
-// 環境変数 ADSENSE_CODE（head内）/ ADSENSE_SLOT_HTML（main冒頭）で
-// 上書き可能。"none" を指定すると無効化できる。
+// 環境変数 ADSENSE_CODE（head内）/ ADSENSE_SLOT_HTML（main冒頭）/
+// ADSENSE_SLOT2_HTML（カードページ末尾・2枠目）で上書き可能。
+// "none" を指定すると無効化できる。
 const DEFAULT_ADSENSE_CODE =
   `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9549524315892885" crossorigin="anonymous"></script>`;
 const DEFAULT_ADSENSE_SLOT_HTML =
@@ -28,6 +29,13 @@ function adsenseEnv(name, fallback) {
 const ADSENSE_CODE = adsenseEnv("ADSENSE_CODE", DEFAULT_ADSENSE_CODE);
 const ADSENSE_SLOT_HTML =
   adsenseEnv("ADSENSE_SLOT_HTML", DEFAULT_ADSENSE_SLOT_HTML);
+// 2枠目（2026-12-10 追加）: カードページのみ、コンテンツ末尾（main内）に
+// 出力する。縦に長いカードページの下部にも枠を置き、インプレッションと
+// 視認率を上げる実験（効果判定は adsense-optimization-log.md に記録）。
+const DEFAULT_ADSENSE_SLOT2_HTML =
+  `<!-- observatory-card-bottom -->\n<ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-9549524315892885" data-ad-slot="9754032555" data-ad-format="auto" data-full-width-responsive="true"></ins>\n<script>(adsbygoogle = window.adsbygoogle || []).push({});</script>`;
+const ADSENSE_SLOT2_HTML =
+  adsenseEnv("ADSENSE_SLOT2_HTML", DEFAULT_ADSENSE_SLOT2_HTML);
 
 const PACK_NAMES = {
   hbp01: "第1弾 ブルーミングレディアンス",
@@ -775,7 +783,7 @@ const ICON_SRC_TEXT = fs.existsSync(ICON_DIR_V)
 const ICON_V = assetVer(ICON_SRC_TEXT);
 
 function layout({ title, desc, path: p, body, active = "", mode = "card",
-                  extraHead = "", topPage = false }) {
+                  extraHead = "", topPage = false, bottomAd = false }) {
   const fullTitle = title ? `${title} | ${SITE}` : SITE;
   const nav = navHtml(active, mode);
   // フッターには案内リンク・出典/免責文を置かない（2026-12-08 社長指示）。
@@ -811,7 +819,7 @@ ${nav.toggle}
 </div></header>
 <main>
 ${ADSENSE_SLOT_HTML ? `<div class="ad-slot">${ADSENSE_SLOT_HTML}</div>\n` : ""}${body}
-</main>
+${bottomAd && ADSENSE_SLOT2_HTML ? `<div class="ad-slot">${ADSENSE_SLOT2_HTML}</div>\n` : ""}</main>
 <footer><div class="inner">
 </div></footer>
 <nav class="bottom-nav">${nav.bottom}</nav>
@@ -1551,7 +1559,7 @@ ${c.fstats.length? `<h2>フリマ相場の記録（Yahoo!フリマ）</h2>
 ${[...c.fstats].reverse().map((h) =>
 `<tr><td>${h.date}</td><td>${h.count > 0? yen(h.mean): "—"}</td><td>${h.count > 0? yen(h.median): "—"}</td><td>${h.count}件</td></tr>`).join("")}
 </table>`: ""}
-<p class="muted small">価格は変化した日だけ記録しています。記録の無い日は前回記録と同価格です。観測開始 ${c.first_seen}／最終確認 ${c.last_seen}。出典：<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>（販売価格）、<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>（買取目安）、<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>（買取価格）${c.fstats.length? `、<a href="https://paypayfleamarket.yahoo.co.jp/" rel="nofollow">Yahoo!フリマ</a>（フリマ相場）`: ""}。</p>`);
+<p class="muted small">価格は変化した日だけ記録しています。記録の無い日は前回記録と同価格です。観測開始 ${c.first_seen}／最終確認 ${c.last_seen}。出典：<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>（販売価格）、<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>（買取目安）、<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>（買取価格）${c.fstats.length? `、<a href="https://paypayfleamarket.yahoo.co.jp/" rel="nofollow">Yahoo!フリマ</a>（フリマ相場）`: ""}。</p>`, { bottomAd: true });
 }
 
 // ---------- ランキング ----------
