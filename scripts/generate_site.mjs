@@ -1163,11 +1163,11 @@ ${fallers.length
 <h2>新着収録カード<a class="more-link" href="/all-card/">もっと見る</a></h2>
 <div class="hscroll hscroll-cards">${newest.map((c) => cardHtml(c)).join("")}</div>
 
-<h2>弾から探す</h2>
+<h2>弾から探す<a class="more-link" href="/pack/">もっと見る</a></h2>
 <div class="hscroll hscroll-packs">${packList.map((p) =>
   `<div class="card"><div class="name"><a href="/pack/${p.key}/">${esc(p.name)}</a></div><div class="muted">${p.members.length}種収録</div></div>`).join("")}</div>
 
-<h2>レアリティから探す</h2>
+<h2>レアリティから探す<a class="more-link" href="/rarity/">もっと見る</a></h2>
 <p>${rarityList.map(([r, ms]) =>
   `<a class="chip rarity" href="/rarity/${slug(r)}/">${esc(r)}（${ms.length}）</a>`).join(" ")}</p>
 
