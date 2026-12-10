@@ -12,6 +12,7 @@ const BASE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const DIST = path.join(BASE, "site-build", "dist");
 const SITE = "ホロカ買取＆販売価格観測所";
 const ORIGIN = "https://horoka.kurousagi-investor.com";
+const INDEXNOW_KEY = "3b29b6360cbf1f4aeb0c7f5ff15ad124"; // IndexNow（Bing系への即時通知）用キー。<key>.txt として公開配信する前提の値で秘密情報ではない。
 
 // AdSense差し込み口: 既定値は仮でホロカ観測所のユニットを流用。
 // 環境変数 ADSENSE_CODE（head内）/ ADSENSE_SLOT_HTML（main冒頭）/
@@ -1753,6 +1754,8 @@ if (fs.existsSync(ICON_SRC)) {
     }
   }
 }
+// IndexNow キーファイルを dist ルートへ配置する（Bing系検索エンジンへの即時通知用）。
+writePage(`${INDEXNOW_KEY}.txt`, INDEXNOW_KEY);
 writePage("site.webmanifest", JSON.stringify({
   name: SITE,
   short_name: "ホロカ観測所",
