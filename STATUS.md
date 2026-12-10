@@ -517,3 +517,16 @@ hBP01=814／hBP02=840／hBP03=874／hBP04=905／hBP05=964／hBP06=1004／hBP07=1
 - キー：`3b29b6360cbf1f4aeb0c7f5ff15ad124`（サイト固有。公開ファイルとして配信する前提の値で秘密情報ではない）
 - 生成器（scripts/generate_site.mjs）：定数 `INDEXNOW_KEY` を追加し、`writePage` で dist ルートへ `3b29b6360cbf1f4aeb0c7f5ff15ad124.txt`（中身はキーのみ）を出力するようにした。push済み（doujin-zukan/horoka-kansoku main, commit `0ee79c69`）。push前にリモート現行ファイルとローカル変更前ファイルの完全一致を確認済み。
 - ワークフロー（.github/workflows/daily.yml）：FTPデプロイ直後に sitemap.xml のURL（最大10,000件）を https://api.indexnow.org/indexnow へPOSTするステップ（Notify IndexNow、continue-on-error）を追加する差分を作成済み。コネクタではワークフローをpushできないため未反映。差分は ~/workspace/indexnow-workflow-diffs/horoka-kansoku.patch（親がWeb UI経由で反映予定）。反映されるまではキーファイルの配信のみで、通知は始まらない。
+
+## ヘッダー追従（sticky）廃止（2026-12-10）
+
+- 社長指示「観測所もヘッダーが追従する必要ない」を受け、全観測所共通で生成器（scripts/generate_site.mjs）の `header` CSS から `position:sticky;top:0;z-index:50` を除去し、ヘッダーはスクロールで流れる通常表示にした。色・バナー画像・レイアウト、下部固定ナビ（.bottom-nav）は変更していない。追従前提の余白・オフセット調整は元々無く（scroll-margin-top等なし）、不整合なし。
+- 検証（ローカル生成）：2,894ページ生成、リンクガード対象2,896ページ／リンク切れ0、品質ガード・ヒーローガード正常、verify_mylist.mjs ALL PASS。生成HTML全体で `position:sticky` の残存0件を確認。
+- push：リモート現行ファイルとローカル変更前ファイルの完全一致を確認してから push-files で main へ投入し、読み戻しでローカルと完全一致を確認。commit `9aa32d36`。
+- 本番反映は次回の日次ワークフロー実行後。
+
+## 2026-12-10 文字重なり全サイト点検（社長指示「全サイト点検して文字バグ0にしろ」）
+- 点検方法: 本番をスマホ幅390pxでレンダリングし、トップ／ランキング／詳細／指数（モトローラは機種一覧・2台比較）／ポートフォリオの5ページ種をスクリーンショット目視＋重なり検出。証拠: ~/workspace/text-overlap-audit-20261210/before/
+- 結果: 文字の重なりは無し（ヒーローパネル・統計タイルの回帰も無し）。ただしスマホ幅で表が画面外へはみ出し右列の文字が切れるページがあった（ランキング等）。
+- 修正: 表の横スクロールCSS（max-width:720pxで table を横スクロール化）を追加。ヒーローガードをトップ限定から全ページ検査へ強化（詳細ページでの .hero 流用を見逃さないため。モトローラで実際に起きた）。
+- ローカル検証: 生成成功、リンク切れ0、広告スロット維持、ヘッダー非追従維持。
