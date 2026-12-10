@@ -8482,6 +8482,7 @@ INSERT INTO "prices" VALUES('hBP02-039-R','clabo','2026-12-10',80,18);
 INSERT INTO "prices" VALUES('hBP02-038-U','clabo','2026-12-10',180,12);
 INSERT INTO "prices" VALUES('hBP02-035-C','clabo','2026-12-10',NULL,0);
 INSERT INTO "prices" VALUES('hBP08-091-S','clabo','2026-12-10',580,2);
+INSERT INTO "prices" VALUES('hBP03-020-SR','clabo','2026-12-10',580,1);
 CREATE TABLE runs (
   date TEXT NOT NULL,
   source TEXT NOT NULL,
