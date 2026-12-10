@@ -383,21 +383,19 @@ def parse_clabo_html(page_html):
     # ブロック内を1行化してテキスト解析器へ渡す（実HTML検証済み）。
     # 公式パターンで画像を組み立てられない型番（プロモ等）は、
     # ブロック内のカードラボ商品画像URLをフォールバックに使う。
-    lines = []
-    images = {}
+    # 画像はブロック（＝商品）単位でその行にだけ付ける。同一型番に
+    # メンバー違い等の別商品がある場合、コード単位で画像を共有すると
+    # 別バリアントの画像が混線するため（2026-12-10 凸待ち障害）。
+    rows = []
     for block in re.split(r'<li class="list_item_cell', page_html)[1:]:
         text = _block_text(block)
-        if "【ホロカ】" in text:
-            lines.append(text)
-            img = extract_image_url(block)
-            if img:
-                for r in parse_clabo_text(text):
-                    if not r.get("image_url"):
-                        images.setdefault(r["code"], img)
-    rows = parse_clabo_text("\n".join(lines))
-    for r in rows:
-        if not r.get("image_url") and r["code"] in images:
-            r["image_url"] = images[r["code"]]
+        if "【ホロカ】" not in text:
+            continue
+        img = extract_image_url(block)
+        for r in parse_clabo_text(text):
+            if img and not r.get("image_url"):
+                r["image_url"] = img
+            rows.append(r)
     return rows
 
 
@@ -708,21 +706,66 @@ def drop_shared_images(by_code, source):
                     r["image_url"] = None
 
 
+def _variant_key(name):
+    """バリアント名の表記ゆれ吸収キー（店舗間で イラスト：/illust: 等が
+    違うだけの同一バリアントを同一視するため、比較専用）。"""
+    s = (name or "").lower().replace("イラスト", "illust")
+    for ch in "：: 　":
+        s = s.replace(ch, "")
+    return s
+
+
 def store(conn, rows, source, today):
-    by_code = {}
+    # 同一型番にメンバー違い・イラスト違い等の別商品（バリアント）が
+    # ある場合、コードだけで潰すと名前・価格・画像がバリアント間で
+    # 混線し、実行ごとに勝者が変わる（2026-12-10 凸待ち障害の根本原因）。
+    # バリアント（商品名）単位で最良行を選んでから、コードごとに
+    # 代表バリアントを1つ決め、その名前・価格・画像だけを記録する。
+    variants = {}
     for r in rows:
-        cur = by_code.get(r["code"])
+        key = (r["code"], _variant_key(r["name"]))
+        cur = variants.get(key)
         if cur is None:
-            by_code[r["code"]] = r
+            variants[key] = r
         else:
             def score(x):
                 return (x["price"] is not None, (x["stock"] or 0) > 0)
             if score(r) > score(cur):
                 if not r.get("image_url") and cur.get("image_url"):
                     r = dict(r, image_url=cur["image_url"])
-                by_code[r["code"]] = r
+                variants[key] = r
             elif not cur.get("image_url") and r.get("image_url"):
                 cur["image_url"] = r["image_url"]
+    by_code_all = {}
+    for (code, _vk), r in variants.items():
+        by_code_all.setdefault(code, []).append(r)
+    by_code = {}
+    for code, vs in by_code_all.items():
+        if len(vs) == 1:
+            by_code[code] = vs[0]
+            continue
+        chosen = None
+        row = conn.execute("SELECT name FROM cards WHERE code = ?",
+                           (code,)).fetchone()
+        if row:
+            ek = _variant_key(row[0])
+            for v in vs:
+                if _variant_key(v["name"]) == ek:
+                    chosen = v
+                    break
+        if chosen is None:
+            # 既存名と一致するバリアントが無い場合はデータだけから
+            # 決定的に選ぶ（価格あり→在庫あり→高価格→名前順）。
+            chosen = sorted(
+                vs,
+                key=lambda x: (-(x["price"] is not None),
+                               -((x["stock"] or 0) > 0),
+                               -(x["price"] or 0),
+                               x["name"]))[0]
+        print("WARNING: %s multi-variant code %s: variants=%s chosen=%r"
+              % (source, code, [v["name"] for v in vs], chosen["name"]),
+              file=sys.stderr)
+        by_code[code] = chosen
     drop_shared_images(by_code, source)
     stored = 0
     for r in by_code.values():

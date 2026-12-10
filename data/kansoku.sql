@@ -1089,7 +1089,7 @@ INSERT INTO "cards" VALUES('hSD03-002-P','猫又おかゆ(ホイル)','P','hSD03
 INSERT INTO "cards" VALUES('hSD03-003-P','猫又おかゆ','P','hSD03','hsd03','プロモーションカード','2026-12-06','2026-12-10','/assets/card-img/hsd03-003-p.jpg');
 INSERT INTO "cards" VALUES('hBP01-102-P','アイドルマイク(ホイル)','P','hBP01','hbp01','PRカード','2026-12-06','2026-12-10','/assets/card-img/hbp01-102-p.jpg');
 INSERT INTO "cards" VALUES('hBP03-107-P','35P(ホイル)','P','hBP03','hbp03','プロモーションカード','2026-12-06','2026-12-10','/assets/card-img/hbp03-107-p.jpg');
-INSERT INTO "cards" VALUES('hBP03-088-P','凸待ち(ホイル/森カリオペ)','P','hBP03','hbp03','プロモーションカード','2026-12-06','2026-12-10','/assets/card-img/hbp03-088-p.jpg');
+INSERT INTO "cards" VALUES('hBP03-088-P','凸待ち(ホイル/夏色まつり)','P','hBP03','hbp03','プロモーションカード','2026-12-06','2026-12-10','/assets/card-img/hbp03-088-p.jpg');
 INSERT INTO "cards" VALUES('hBP02-029-P','宝鐘マリン(ホイル)','P','hBP02','hbp02','PRカード','2026-12-06','2026-12-10','/assets/card-img/hbp02-029-p.jpg');
 INSERT INTO "cards" VALUES('hBP02-043-P','紫咲シオン(ホイル)','P','hBP02','hbp02','PRカード','2026-12-06','2026-12-10','/assets/card-img/hbp02-043-p.jpg');
 INSERT INTO "cards" VALUES('hBP02-028-P','宝鐘マリン(1stアルバム封入特典)','P','hBP02','hbp02','PRカード','2026-12-06','2026-12-10','/assets/card-img/hbp02-028-p.jpg');
@@ -8392,7 +8392,6 @@ INSERT INTO "prices" VALUES('hBP09-103-S','clabo','2026-12-08',80,5);
 INSERT INTO "prices" VALUES('hBP09-104-S','clabo','2026-12-08',80,7);
 INSERT INTO "prices" VALUES('hBP09-006-OSR','clabo','2026-12-08',280,16);
 INSERT INTO "prices" VALUES('hBP09-086-P','clabo','2026-12-08',NULL,0);
-INSERT INTO "prices" VALUES('hBP03-088-P','clabo','2026-12-08',13800,2);
 INSERT INTO "prices" VALUES('box-358636','clabo-box','2026-12-08',5280,52);
 INSERT INTO "prices" VALUES('hBP08-007-OUR','clabo','2026-12-08',NULL,0);
 INSERT INTO "prices" VALUES('hBP08-083-UR','clabo','2026-12-08',NULL,0);
