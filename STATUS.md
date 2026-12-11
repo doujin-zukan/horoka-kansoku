@@ -540,3 +540,6 @@ hBP01=814／hBP02=840／hBP03=874／hBP04=905／hBP05=964／hBP06=1004／hBP07=1
 - 変更: 生成器 scripts/generate_site.mjs の SISTER_SITES に「モトローラ買取＆販売価格観測所」（https://motorola.kurousagi-investor.com/）と「ガンダムカード買取＆販売価格観測所」（https://gundam.kurousagi-investor.com/）を Pixel エントリの直前に追加。既存エントリの文言・順序は変更なし。表示位置は従来どおりサイドバー（メニュー）内の姉妹サイト欄のみで、本文 main 内には置いていない。
 - 検証（ローカル生成）: HTML 2896 ページ生成、dist/index.html にモトローラ・ガンダム両リンクがメニュー内に各1件あり main 本文内は0件、data-ad-slot="9533069498" あり、position:sticky 0ページ、内部リンク 69909 件走査でリンク切れ0。検証用 site-build/dist は削除済み。
 - push: 変更前にリモート main 現行の生成器・STATUS.md（blob SHA）とローカルが完全一致することを確認してから、GitHubコネクタ push-files で main へ投入（生成器＋STATUS.md）。本番反映は明朝の定期実行による。手動実行はしていない。
+
+## 2026-12-11 品質チェック対応
+- 存在しないURLが500になる問題（全サイト共通）を発見。生成器にルート .htaccess（ErrorDocument 404 /404.html）出力を追加。
