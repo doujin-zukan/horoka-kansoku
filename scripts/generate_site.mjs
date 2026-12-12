@@ -1744,6 +1744,96 @@ else render();
 </script>`,
 { active: "mylist"});
 
+// 関連カード内部リンク（2026-12-12 社長指示）: カード詳細ページから
+// 同じキャラクター名・同じカード名のカード、同じ型番系（パラレル等の
+// 仕様違い）、名前包含（例: グレイモン⊂メタルグレイモン）、同じ弾・
+// 同じレアリティのカードへ内部リンクを張り、クロールとインデックスを
+// 助ける。リンク先は公開カード（pubs）のみで、実在するページだけを指す。
+// 同弾・同レアリティ枠は型番順の近傍を選ぶことで、人気カードへの集中
+// ではなく全カードページへ被リンクが分散する形にする。
+let relatedIndex = null;
+function relatedCardsHtml(c) {
+  const coreName = (name) => String(name ?? "").normalize("NFKC")
+    .replace(/[（(][^）)]*[）)]/g, "").replace(/【[^】]*】/g, "")
+    .replace(/\s+/g, "").trim();
+  const PAREN_STOP = new Set(["サイン", "パラレル", "EX", "通常", "特典"]);
+  const parenName = (name) => {
+    const m = String(name ?? "").normalize("NFKC").match(/[（(]([^）)]+)[）)]/);
+    const v = m ? m[1].replace(/\s+/g, "") : "";
+    return PAREN_STOP.has(v) ? "" : v;
+  };
+  const setKey = (x) => x.pack_key ?? x.series ?? x.set_code ?? x.product ?? "";
+  const variantKey = (x) => x.base_code ?? x.card_code ?? "";
+  if (!relatedIndex) {
+    const byCore = new Map(), byParen = new Map(), byVariant = new Map(),
+      bySetRarity = new Map(), bySet = new Map(), coreSet = new Set();
+    const push = (map, key, x) => {
+      if (!key) return;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(x);
+    };
+    for (const x of pubs) {
+      x._core = coreName(x.name);
+      x._paren = parenName(x.name);
+      push(byCore, x._core, x);
+      push(byParen, x._paren, x);
+      push(byVariant, variantKey(x), x);
+      push(bySetRarity, `${setKey(x)}|${x.rarity ?? ""}`, x);
+      push(bySet, setKey(x), x);
+      if (x._core.length >= 3) coreSet.add(x._core);
+    }
+    const byCodeSort = (a, b) => String(a.code).localeCompare(String(b.code));
+    for (const map of [byCore, byParen, byVariant, bySetRarity, bySet])
+      for (const list of map.values()) list.sort(byCodeSort);
+    const contains = new Map();
+    const coreList = [...coreSet];
+    for (const core of coreList) {
+      const hits = coreList
+        .filter((o) => o !== core && (o.includes(core) || core.includes(o)))
+        .sort((a, b) => Math.abs(a.length - core.length) -
+          Math.abs(b.length - core.length));
+      if (hits.length) contains.set(core, hits.slice(0, 12));
+    }
+    relatedIndex = { byCore, byParen, byVariant, bySetRarity, bySet, contains };
+  }
+  const idx = relatedIndex;
+  const picked = [], seen = new Set([c.code]);
+  const takeNeighbors = (list, max) => {
+    if (!list || list.length < 2) return;
+    const pos = list.findIndex((x) => x.code === c.code);
+    const order = [];
+    if (pos < 0) order.push(...list);
+    else for (let d = 1; d < list.length; d++) {
+      order.push(list[(pos + d) % list.length]);
+      if (d < list.length - d)
+        order.push(list[(pos - d + list.length) % list.length]);
+    }
+    let added = 0;
+    for (const x of order) {
+      if (added >= max || picked.length >= 8) break;
+      if (seen.has(x.code)) continue;
+      seen.add(x.code);
+      picked.push(x);
+      added++;
+    }
+  };
+  takeNeighbors(idx.byVariant.get(variantKey(c)), 4);
+  takeNeighbors(idx.byCore.get(c._core), 6);
+  if (c._paren && c._paren.length >= 2)
+    takeNeighbors(idx.byParen.get(c._paren), 4);
+  for (const other of idx.contains.get(c._core) ?? []) {
+    if (picked.length >= 8) break;
+    takeNeighbors(idx.byCore.get(other), 2);
+  }
+  takeNeighbors(idx.bySetRarity.get(`${setKey(c)}|${c.rarity ?? ""}`), 8);
+  takeNeighbors(idx.bySet.get(setKey(c)), 8);
+  if (!picked.length) return "";
+  const sameName = c._core && (idx.byCore.get(c._core)?.length ?? 0) > 1;
+  const label = sameName ? `${esc(c._core)}の関連カード` : "関連カード";
+  return `<h2>${label}</h2>\n<div class="cards">${picked.map((x) =>
+    cardHtml(x)).join("")}</div>\n`;
+}
+
 // ---------- カード個別 ----------
 for (const c of pubs) {
 const j = c.judge;
@@ -1794,7 +1884,7 @@ ${j.key === "none" ? "" : `<div style="margin:8px 0">${judgeBadge(j, ' style="fo
 </div>
 ${(c.buy || c.buyKaitori)? `<p class="muted small" style="margin-top:10px">買取は出典ごとに併記しています。買取目安（PRICE BASE）は相場の目安、買取価格（カードラボ買取）はカードラボの買取店舗の公表価格です。販売価格（カードラボ）とは出典・性質が異なるため、買取側の価格が販売価格を上回る場合があります。</p>`: ""}
 <p style="margin-top:14px"><button class="btn ghost" type="button" data-mylist="${esc(c.code)}">☆ ポートフォリオに追加</button></p>
-${priceCheckHtml(c, sellDisp)}${marketCommentary(c, sellDisp)}<h2>価格推移</h2>
+${priceCheckHtml(c, sellDisp)}${marketCommentary(c, sellDisp)}${relatedCardsHtml(c)}<h2>価格推移</h2>
 <div class="panel">${priceChart([
 { label: "販売価格（カードラボ）", color: "#d97706", hist: c.hist.clabo},
 { label: "買取目安（PRICE BASE）", color: "#2563eb", hist: c.hist.pricebase},
