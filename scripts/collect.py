@@ -115,14 +115,61 @@ MODEL_RE = re.compile(r"^([A-Za-z]+\d+)-(\d+)$")
 # 公式画像URLを組み立てられる型番接頭辞（ブースター/EB/SD/エール）
 OFFICIAL_PREFIX_RE = re.compile(r"^h(BP|EB|SD|YS)\d+$")
 
+# 型番パースに失敗して捨てた行の記録（PDCA 2026-12-13、ラブカ
+# LL! 表記欠落の横展開）。捨てた行は main() で stderr 警告＋
+# runs(source='unparsed') に残し、無言で落とさない。
+UNPARSED_CODES = []
+
+
+def _record_unparsed(item):
+    item = str(item).strip()
+    if item and item not in UNPARSED_CODES:
+        UNPARSED_CODES.append(item)
+
+
+def _flush_unparsed(conn, today):
+    if not UNPARSED_CODES:
+        return
+    note = "unparsed dropped: " + ",".join(UNPARSED_CODES[:50])
+    print("WARNING " + note, file=sys.stderr)
+    try:
+        conn.execute(
+            """INSERT OR REPLACE INTO runs
+               (date, source, fetched, stored, note)
+               VALUES (?, 'unparsed', ?, 0, ?)""",
+            (today, len(UNPARSED_CODES), note))
+        conn.commit()
+    except Exception:
+        pass
+
+
+def _canonical_prefix(prefix):
+    # 表記ゆれ正規化: hsD01 / HBP01 等を hSD01 / hBP01 へ寄せる
+    # （2026-12-13 実測: hsD01-012-P が別キーでDBに入っていた）。
+    # EXP001 等 h で始まらない接頭辞は大文字化のみ。
+    if len(prefix) > 1 and prefix[0] in "hH" and prefix[1].isalpha():
+        return "h" + prefix[1:].upper()
+    return prefix.upper()
+
+
 
 def parse_model(raw):
     """型番 → (正規型番, 接頭辞小文字, 接頭辞原表記)。失敗時 None。"""
     s = unicodedata.normalize("NFKC", raw).strip().replace(" ", "")
+    # PRICE BASE のエール表記 hOCG_hY03-009SY（接頭辞＋末尾
+    # レアリティ連結）を通常型番 hY03-009 へ寄せる
+    # （2026-12-13 実測で SY 6件がこの形式で脱落していた）。
+    s = re.sub(r"^hOCG_", "", s, flags=re.I)
     m = MODEL_RE.match(s)
     if not m:
-        return None
-    prefix, serial = m.group(1), m.group(2)
+        m2 = re.match(r"^([A-Za-z]+\d+)-(\d+)([A-Za-z]+)$", s)
+        if m2 and m2.group(3).upper() in RARITIES:
+            prefix, serial = m2.group(1), m2.group(2)
+        else:
+            return None
+    else:
+        prefix, serial = m.group(1), m.group(2)
+    prefix = _canonical_prefix(prefix)
     model = prefix + "-" + serial
     return model, prefix.lower(), prefix
 
@@ -136,12 +183,11 @@ def parse_code(raw_code, rarity_label):
       product = 接頭辞小文字 "hbp01"（弾キーの素）
     """
     parsed = parse_model(raw_code)
-    if not parsed:
+    rarity = (rarity_label or "").strip().upper()
+    if not parsed or rarity not in RARITIES:
+        _record_unparsed("code=%s rarity=%s" % (raw_code, rarity_label))
         return None
     model, product, prefix = parsed
-    rarity = (rarity_label or "").strip().upper()
-    if rarity not in RARITIES:
-        return None
     return model + "-" + rarity, prefix, product, rarity
 
 
@@ -206,6 +252,9 @@ def parse_pricebase(page_html):
             price_m = re.search(
                 r'class="price-list-price"[^>]*>(.*?)</p>', li, re.S)
             if not (title_m and meta_m):
+                _record_unparsed(
+                    "pricebase no-title/meta pack=%s li=%s"
+                    % (pack, re.sub(r"<[^>]+>", " ", li)[:160]))
                 continue
             name = html_mod.unescape(
                 re.sub(r"<[^>]+>", "", title_m.group(1))).strip()
@@ -213,6 +262,12 @@ def parse_pricebase(page_html):
                 re.sub(r"<[^>]+>", "", meta_m.group(1))).strip()
             parts = meta.split()
             if len(parts) < 2:
+                # 型番なし行（2026-12-13 実測: hBP07節で27件。
+                # カード自体はカードラボ側で収録済みでも、買取
+                # 価格は落ちるため無言で捨てない）
+                _record_unparsed(
+                    "pricebase no-code pack=%s name=%s meta=%s"
+                    % (pack, name, meta))
                 continue
             rarity_label, raw_code = parts[0], parts[-1]
             parsed = parse_code(raw_code, rarity_label)
@@ -279,6 +334,7 @@ def parse_clabo_text(text):
             continue
         r = _parse_clabo_line(line, r"(在庫数(\d+)枚?|在庫なし)")
         if not r:
+            _record_unparsed("clabo line: " + line.strip()[:160])
             continue
         m = r.pop("_stock_m")
         r["stock"] = int(m.group(6)) if m.group(6) else 0
@@ -311,6 +367,7 @@ def parse_kaitori_text(text):
             continue
         r = _parse_clabo_line(line, r"(?:募集数(\d+)枚?|募集中)")
         if not r:
+            _record_unparsed("kaitori line: " + line.strip()[:160])
             continue
         m = r.pop("_stock_m")
         r["stock"] = int(m.group(5)) if m.group(5) else None
@@ -459,6 +516,7 @@ def parse_clabo_boxes_html(page_html):
             continue
         pid_m = re.search(r"/product/(\d+)", block)
         if not pid_m:
+            _record_unparsed("box no-product-id: " + raw_name[:120])
             continue
         text = re.sub(r"<[^>]+>", " ", block)
         text = re.sub(r"\s+", " ", html_mod.unescape(text)).strip()
@@ -468,6 +526,7 @@ def parse_clabo_boxes_html(page_html):
         elif "会員販売価格" in text:
             price = None  # 公開価格なし（会員限定表示）。商品は登録する
         else:
+            _record_unparsed("box no-price: " + raw_name[:120])
             continue
         stock_m = re.search(r"在庫数(\d+)", text)
         if stock_m:
@@ -665,13 +724,46 @@ CREATE TABLE IF NOT EXISTS runs (
 
 
 def migrate(conn):
-    """既存DBへの image_url 列追加。"""
+    """既存DBへの image_url 列追加＋型番大小ゆれキーの正規化。"""
     for table in ("cards", "boxes"):
         cols = [r[1] for r in conn.execute(
             "PRAGMA table_info(%s)" % table)]
         if cols and "image_url" not in cols:
             conn.execute(
                 "ALTER TABLE %s ADD COLUMN image_url TEXT" % table)
+    # hsD01-012-P のような大小ゆれで入った既存行を正規キーへ
+    # 寄せる（正規キーが既にある場合は衝突回避で触らない）。
+    try:
+        rows = conn.execute(
+            "SELECT code, series FROM cards").fetchall()
+    except Exception:
+        rows = []
+    existing = {r[0] for r in rows}
+    for code, series in rows:
+        parts = code.rsplit("-", 2)
+        if len(parts) != 3:
+            continue
+        parsed = parse_model(parts[0] + "-" + parts[1])
+        if not parsed:
+            continue
+        model, _product, prefix = parsed
+        new_code = model + "-" + parts[2].upper()
+        if new_code == code or new_code in existing:
+            continue
+        for table in ("cards", "prices", "furima_stats"):
+            try:
+                conn.execute(
+                    "UPDATE OR IGNORE %s SET code = ? WHERE code = ?"
+                    % table, (new_code, code))
+            except Exception:
+                pass
+        conn.execute(
+            "UPDATE cards SET series = ? WHERE code = ?",
+            (prefix, new_code))
+        existing.discard(code)
+        existing.add(new_code)
+        print("migrate: canonicalized %s -> %s" % (code, new_code),
+              file=sys.stderr)
     conn.commit()
 
 
@@ -2004,6 +2096,7 @@ def main():
         except Exception as e:
             print("furima: FAILED %s" % e, file=sys.stderr)
             failed.append("furima")
+    _flush_unparsed(conn, today)
     conn.close()
     return 1 if failed else 0
 
