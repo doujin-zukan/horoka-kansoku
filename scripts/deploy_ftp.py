@@ -168,8 +168,8 @@ def main():
               file=sys.stderr)
         return 1
     use_tls = os.environ.get("FTP_TLS", "1") != "0"
-    workers = env_int("FTP_WORKERS", 4, 1, 8)
-    retries = env_int("FTP_RETRIES", 3, 1, 5)
+    workers = env_int("FTP_WORKERS", 2, 1, 8)
+    retries = env_int("FTP_RETRIES", 5, 1, 8)
     print("deploy: workers=%d retries=%d" % (workers, retries), flush=True)
 
     # マニフェストの作業コピー。成功したファイルだけを反映し、
@@ -244,7 +244,7 @@ def main():
                 last_err = e
                 client.close()
                 if attempt < retries:
-                    time.sleep(min(2 * attempt, 10))
+                    time.sleep(min(3 * attempt, 20))
         return (rel, last_err)
 
     failures = []
@@ -259,6 +259,16 @@ def main():
                           file=sys.stderr, flush=True)
         # スレッドローカルの接続はプール終了時に破棄されるため、
         # 明示的な後片付けは不要 (プロセス終了で閉じる)。
+
+    # 失敗分を直列で再送 (並列接続制限が原因の場合の救済、2026-12-13)
+    if failures:
+        print("deploy: retrying %d failed file(s) serially" % len(failures), flush=True)
+        time.sleep(10)
+        still=[]
+        for rel,_e in failures:
+            r=upload_one(rel)
+            if r is not None: still.append(r)
+        failures=still
 
     # 削除は直列で十分 (通常は少数)。
     if to_delete:
