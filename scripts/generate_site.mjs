@@ -1127,7 +1127,7 @@ function thumbHtml(item, cls = "thumb") {
     ? ` style="width:${s[0]}px;height:${s[1]}px;display:inline-flex;align-items:center;justify-content:center"`
     : "";
   if (item.image_url) {
-    return `<img class="${cls}" src="${esc(item.image_url)}" alt="${esc(item.name)}" loading="lazy"${sizeAttr}>`;
+    return `<img class="${cls}" src="${esc(item.image_url)}" alt="${esc([item.name, item.code, item.rarity].filter(Boolean).join(" ") + " カード画像")}" loading="lazy"${sizeAttr}>`;
   }
   return `<span class="${cls} ph"${phStyle}>画像なし</span>`;
 }
@@ -1139,14 +1139,23 @@ function judgeBadge(j, extra = "") {
   return j.key === "none" ? ""
     : `<span class="badge ${j.key}"${extra}>${esc(j.label)}</span>`;
 }
+// 品質ガード（PDCA 2026-12-13、全観測所共通）: 変動率バッジは
+// カード行に表示する価格（表示価格）の横に出る。表示価格が無い
+// （「—」）のに、別系列（買取等）の変動率だけが出ると「価格が
+// 無いのに高騰」表示になる（アイカツ E1-79 社長指摘。原因は
+// baseHist のフォールバック系列で chg を計算し、表示価格の有無を
+// 選定・描画のどちらでも見ていなかったこと）。
+// 対策は二重: (1) トレンド選定は表示価格があるカードだけ、
+// (2) バッジ描画も表示価格が無ければ出さない。
+function hasDispPrice(c) { return (c.sell?.price ?? c.sellKnown?.price ?? 0) > 0; }
 function cardHtml(c, rank = null, thumbCls = "thumb", trend = null) {
   const bh = baseHist(c);
   // トレンド欄から呼ばれた場合のバッジ: 選定に使った期間（前日比 or
   // 週間比）の変動率を表示し、週間比のカードには「週間」タグを付ける。
   // 通常表示は従来どおり前日比（chg1）。
-  const trendBadge = trend
+  const trendBadge = !hasDispPrice(c) ? "" : trend
     ? chgBadge(trend.pct) + (trend.weekly ? ` <span class="ptag">週間</span>` : "")
-    : chgBadge(c.chg1);
+    : (hasDispPrice(c) ? chgBadge(c.chg1) : "");
   return `<div class="card">
 <div class="card-top">${thumbHtml(c, thumbCls)}<div class="card-main">
 <div class="name">${rank != null ? `<span class="rank-badge${rank <= 3 ? " r" + rank : ""}">${rank}</span>` : ""}<a href="/card/${slug(c.code)}/">${esc(c.name)}</a></div>
@@ -1277,7 +1286,7 @@ const byBuyDesc = [...pubs].sort((a, b) =>
   (b.buy?.price ?? 0) - (a.buy?.price ?? 0));
 const byBuyKaitoriDesc = [...pubs].sort((a, b) =>
   (b.buyKaitori?.price ?? 0) - (a.buyKaitori?.price ?? 0));
-const movers = pubs.filter((c) => c.hasImage && c.chg1 != null && Math.abs(c.chg1) > 0.05);
+const movers = pubs.filter((c) => c.hasImage && hasDispPrice(c) && c.chg1 != null && Math.abs(c.chg1) > 0.05);
 // 高騰/下落は符号で分けてから並べる。混在プールの両端を切ると、片方向の
 // 該当が8件未満（0件の日は特に）の日に反対向きのカードが混入する
 // （2026-12-08 ラブカで社長発見：下落トレンド1位に +20.0% の上昇カード）。
@@ -1299,7 +1308,7 @@ function trendPicks(sign) {
   if (picks.length < TREND_MAX) {
     const used = new Set(picks.map((p) => p.c.code));
     const fill = pubs.filter((c) =>
-      c.hasImage && !used.has(c.code) && inSign(c.chg7f))
+      c.hasImage && hasDispPrice(c) && !used.has(c.code) && inSign(c.chg7f))
       .sort((a, b) => Math.abs(b.chg7f) - Math.abs(a.chg7f));
     for (const c of fill) {
       if (picks.length >= TREND_MAX) break;
@@ -1310,6 +1319,13 @@ function trendPicks(sign) {
 }
 const risers = trendPicks(1);
 const fallers = trendPicks(-1);
+// 再発防止ガード: 表示価格の無いカードがトレンドに混入したら警告
+// （hasDispPrice フィルタが外れた場合に当日気づくため）。
+for (const p of [...risers, ...fallers]) {
+  if (!hasDispPrice(p.c)) {
+    console.warn(`⚠⚠⚠ [品質ガード] 表示価格なしカードがトレンドに混入: ${p.c.code} ${p.c.name}`);
+  }
+}
 // 空欄パネルの出し分け: 前日比・週間比のどちらかで変動が記録されて
 // いれば「ありませんでした」、どちらの変動も無い観測初期だけ案内文。
 const anyTrendMove = pubs.some((c) => c.hasImage &&
@@ -1353,7 +1369,6 @@ const SISTER_SITES = [
   { key: "motorola", name: "モトローラ買取＆販売価格観測所", url: "https://motorola.kurousagi-investor.com/", desc: "モトローラ製スマートフォンの買取価格・販売価格を毎日記録" },
   { key: "gundam", name: "ガンダムカード買取＆販売価格観測所", url: "https://gundam.kurousagi-investor.com/", desc: "ガンダムカードゲーム（GCG）の買取価格・販売価格・フリマ相場を毎日記録" },
   { key: "pixel", name: "Google Pixel買取＆販売価格観測所", url: "https://pixel.kurousagi-investor.com/", desc: "Google Pixelスマートフォンの買取価格・販売価格を毎日記録" },
-  { key: "galaxy", name: "Galaxy買取＆販売価格観測所", url: "https://galaxy.kurousagi-investor.com/", desc: "Galaxyスマートフォンの買取価格・販売価格を毎日記録" },
   { key: "xperia", name: "Xperia買取＆販売価格観測所", url: "https://xperia.kurousagi-investor.com/", desc: "Xperiaスマートフォンの買取価格・販売価格を毎日記録" },
   { key: "digimon", name: "デジモンカード買取＆販売価格観測所", url: "https://digimon.kurousagi-investor.com/", desc: "デジモンカードゲームの買取価格・販売価格を毎日記録" },
   { key: "honke", name: "黒うさぎの秘密のアトリエ", url: "https://kurousagi-investor.com/", desc: "運営者の本家ブログ。資産運用とセミリタイアの記録" },
@@ -1485,7 +1500,7 @@ page("all-card/index.html", "/all-card/", "カード一覧",
     return '<svg class="spark" width="200" height="40" viewBox="0 0 200 40"><polyline points="'+pts+'" fill="none" stroke="#f59e0b" stroke-width="2"/></svg>';
   }
   function thumb(c){
-    return c.img ? '<img class="thumb" width="54" height="76" style="width:54px;height:76px;object-fit:cover" src="'+c.img+'" alt="" loading="lazy">'
+    return c.img ? '<img class="thumb" width="54" height="76" style="width:54px;height:76px;object-fit:cover" src="'+c.img+'" alt="'+String((c.name||'')+' '+(c.code||'')+' '+(c.rarity||'')+' カード画像').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'" loading="lazy">'
                  : '<span class="thumb ph" style="width:54px;height:76px;display:inline-flex;align-items:center;justify-content:center">画像なし</span>';
   }
   function render(){
@@ -1495,7 +1510,7 @@ page("all-card/index.html", "/all-card/", "カード一覧",
       '<div class="name"><a href="'+c.url+'">'+c.name+'</a></div>' +
       '<div class="code">'+c.code+'</div>' +
       '<span class="chip rarity">'+c.rarity+'</span><span class="chip">'+c.pack+'</span></div></div>' +
-      '<div class="price-row"><span>販売価格</span><span><b>'+yen(c.sellDisp)+'</b> '+chg(c.chg1)+'</span></div>' +
+      '<div class="price-row"><span>販売価格</span><span><b>'+yen(c.sellDisp)+'</b> '+(c.sellDisp==null?'':chg(c.chg1))+'</span></div>' +
       buyRow(c) +
       spark(c.hist) +
       (c.judgeKey==='none' ? '' : '<div style="margin-top:8px"><span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span></div>')+'</div>';
@@ -1672,7 +1687,7 @@ var arrow = p>0.05?'▲':p<-0.05?'▼':'―';
 return '<span class="chg '+cls+'">'+arrow+(p>0?'+':'')+p.toFixed(1)+'%</span>';
 }
 function thumb(x){
-return x.img ? '<img class="thumb" width="54" height="76" style="width:54px;height:76px;object-fit:cover" src="'+x.img+'" alt="" loading="lazy">'
+return x.img ? '<img class="thumb" width="54" height="76" style="width:54px;height:76px;object-fit:cover" src="'+x.img+'" alt="'+String((x.name||'')+' '+(x.code||'')+' '+(x.rarity||'')+' カード画像').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'" loading="lazy">'
              : '<span class="thumb ph" style="width:54px;height:76px;display:inline-flex;align-items:center;justify-content:center">画像なし</span>';
 }
 function render(){
@@ -1714,7 +1729,7 @@ return '<div class="card"><div class="card-top">' + thumb(c) + '<div class="card
 '<div class="name"><a href="'+c.url+'">'+c.name+'</a></div>' +
 '<div class="code">'+c.code+'</div>' +
 '<span class="chip rarity">'+c.rarity+'</span><span class="chip">'+c.pack+'</span></div></div>' +
-'<div class="price-row"><span>販売価格</span><span><b>'+yen(c.sellDisp)+'</b> '+chg(c.chg1)+'</span></div>' +
+'<div class="price-row"><span>販売価格</span><span><b>'+yen(c.sellDisp)+'</b> '+(c.sellDisp==null?'':chg(c.chg1))+'</span></div>' +
 buyRow(c) +
 '<div style="margin-top:8px">'+(c.judgeKey==='none'?'':'<span class="badge '+c.judgeKey+'">'+c.judgeLabel+'</span> ') +
 '<button class="btn ghost" type="button" data-remove="'+code+'" style="padding:4px 12px;font-size:12px">外す</button></div></div>';
@@ -2057,11 +2072,11 @@ if (fs.existsSync(CARD_IMG_SRC)) {
   const dst = path.join(DIST, "assets", "card-img");
   fs.mkdirSync(dst, { recursive: true });
   for (const fn of fs.readdirSync(CARD_IMG_SRC)) {
-    if (fn.endsWith(".jpg.b64")) {
+    if (fn.endsWith(".b64")) {
       const b64 = fs.readFileSync(path.join(CARD_IMG_SRC, fn), "utf8");
       fs.writeFileSync(path.join(dst, fn.slice(0, -4)),
         Buffer.from(b64.replace(/\s+/g, ""), "base64"));
-    } else if (fn.endsWith(".jpg")) {
+    } else if (/\.(jpg|webp|png)$/.test(fn)) {
       fs.copyFileSync(path.join(CARD_IMG_SRC, fn), path.join(dst, fn));
     }
   }
