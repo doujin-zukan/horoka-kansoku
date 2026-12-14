@@ -1078,6 +1078,7 @@ ${nav.toggle}
 ${adSlotDiv("top")}${bodyWithMidAd(body)}
 ${bottomAd && ADSENSE_SLOT2_HTML ? `<div class="ad-slot ad-slot-bottom">${ADSENSE_SLOT2_HTML}</div>\n` : adSlotDiv("bottom")}</main>
 <footer><div class="inner">
+${p === "/" ? `<p>運営者のブログ：<a href="https://kurousagi-investor.com/">黒うさぎの秘密のアトリエ</a></p>` : ""}
 </div></footer>
 <nav class="bottom-nav">${nav.bottom}</nav>
 <script src="/assets/app.js?v=${APP_V}"></script>
