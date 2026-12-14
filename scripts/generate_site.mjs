@@ -1059,7 +1059,7 @@ function layout({ title, desc, path: p, body, active = "", mode = "card",
 <meta property="og:site_name" content="${SITE}">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"${SITE}","url":"${ORIGIN}/"}</script>
 <link rel="preconnect" href="https://pagead2.googlesyndication.com" crossorigin>
-<link rel="preload" as="image" href="/assets/header.webp" fetchpriority="high">
+<link rel="preload" as="image" href="/assets/header.webp" imagesrcset="/assets/header-800.webp 800w, /assets/header-1200.webp 1200w, /assets/header-1600.webp 1600w, /assets/header.webp 2736w" imagesizes="(max-width: 1600px) 100vw, 1600px" fetchpriority="high">
 <link rel="stylesheet" href="/style.css?v=${CSS_V}">
 <link rel="icon" href="/favicon.ico?v=${ICON_V}" sizes="any">
 <link rel="icon" type="image/png" href="/favicon.png?v=${ICON_V}">
@@ -1068,7 +1068,7 @@ function layout({ title, desc, path: p, body, active = "", mode = "card",
 <meta name="theme-color" content="#f59e0b">
 ${extraHead}${ADSENSE_CODE ? ADSENSE_CODE + "\n" : ""}</head>
 <body>
-<header><div class="hero"><a href="/"><img src="/assets/header.webp" alt="${SITE}" fetchpriority="high" decoding="async"></a></div><div class="header-inner">
+<header><div class="hero"><a href="/"><img src="/assets/header.webp" srcset="/assets/header-800.webp 800w, /assets/header-1200.webp 1200w, /assets/header-1600.webp 1600w, /assets/header.webp 2736w" sizes="(max-width: 1600px) 100vw, 1600px" width="2736" height="912" alt="${SITE}" fetchpriority="high" decoding="async"></a></div><div class="header-inner">
 <div class="site-title"><a href="/">ホロカ<span class="accent">買取＆販売価格</span>観測所</a></div>
 <button class="menu-btn" id="menu-btn" type="button" aria-label="メニューを開く" aria-expanded="false" aria-controls="main-nav">☰</button>
 <nav class="main" id="main-nav">${nav.main}</nav>
@@ -1121,14 +1121,15 @@ const THUMB_SIZE = {
 };
 function thumbHtml(item, cls = "thumb") {
   const s = THUMB_SIZE[cls];
+  const isMain = cls === "card-photo";
   const sizeAttr = s
     ? ` width="${s[0]}" height="${s[1]}" style="width:${s[0]}px;height:${s[1]}px;object-fit:cover"`
-    : "";
+    : isMain ? ` width="190" height="268"` : "";
   const phStyle = s
     ? ` style="width:${s[0]}px;height:${s[1]}px;display:inline-flex;align-items:center;justify-content:center"`
     : "";
   if (item.image_url) {
-    return `<img class="${cls}" src="${esc(item.image_url)}" alt="${esc([item.name, item.code, item.rarity].filter(Boolean).join(" ") + " カード画像")}" loading="lazy" decoding="async"${sizeAttr}>`;
+    return `<img class="${cls}" src="${esc(item.image_url)}" alt="${esc([item.name, item.code, item.rarity].filter(Boolean).join(" ") + " カード画像")}" ${isMain ? `fetchpriority="high"` : `loading="lazy"`} decoding="async"${sizeAttr}>`;
   }
   return `<span class="${cls} ph"${phStyle}>画像なし</span>`;
 }
@@ -1370,7 +1371,6 @@ const SISTER_SITES = [
   { key: "motorola", name: "モトローラ買取＆販売価格観測所", url: "https://motorola.kurousagi-investor.com/", desc: "モトローラ製スマートフォンの買取価格・販売価格を毎日記録" },
   { key: "gundam", name: "ガンダムカード買取＆販売価格観測所", url: "https://gundam.kurousagi-investor.com/", desc: "ガンダムカードゲーム（GCG）の買取価格・販売価格・フリマ相場を毎日記録" },
   { key: "pixel", name: "Google Pixel買取＆販売価格観測所", url: "https://pixel.kurousagi-investor.com/", desc: "Google Pixelスマートフォンの買取価格・販売価格を毎日記録" },
-  { key: "xperia", name: "Xperia買取＆販売価格観測所", url: "https://xperia.kurousagi-investor.com/", desc: "Xperiaスマートフォンの買取価格・販売価格を毎日記録" },
   { key: "digimon", name: "デジモンカード買取＆販売価格観測所", url: "https://digimon.kurousagi-investor.com/", desc: "デジモンカードゲームの買取価格・販売価格を毎日記録" },
   { key: "honke", name: "黒うさぎの秘密のアトリエ", url: "https://kurousagi-investor.com/", desc: "運営者の本家ブログ。資産運用とセミリタイアの記録" },
   { key: "poikatsu", name: "ポイ活ラボ", url: "https://poikatsu-lab.blog/", desc: "ポイ活のお得な紹介プログラムを横断比較するサイト" },
@@ -1867,7 +1867,7 @@ const sellSub = c.sell?.price != null
     ? `${c.sellKnown.date}記録の価格／現在 在庫${c.sell?.stock ?? 0}枚`
     : c.sell? `在庫 ${c.sell.stock?? "—"}枚／${c.sell.date}記録`: "";
 page(`card/${slug(c.code)}/index.html`, `/card/${slug(c.code)}/`,
-`${c.name}${c.code} の価格`,
+`${c.name} ${c.code} の買取価格・販売価格・相場`,
 `${c.name}（${c.code}）の販売価格・買取目安と価格推移、買い時判定。`,
 `<h1>${esc(c.name)}</h1>
 <p><span class="chip rarity">${esc(c.rarity)}</span>
@@ -2109,6 +2109,11 @@ if (fs.existsSync(HEADER_B64)) {
   fs.mkdirSync(dst, { recursive: true });
   fs.writeFileSync(path.join(dst, "header.webp"),
     Buffer.from(fs.readFileSync(HEADER_B64, "utf8").replace(/\s+/g, ""), "base64"));
+  for (const w of [800, 1200, 1600]) {
+    const vf = path.join(BASE, "assets", `header-${w}.webp.b64`);
+    if (fs.existsSync(vf)) fs.writeFileSync(path.join(dst, `header-${w}.webp`),
+      Buffer.from(fs.readFileSync(vf, "utf8").replace(/\s+/g, ""), "base64"));
+  }
 }
 const ICON_SRC = path.join(BASE, "assets", "icon");
 if (fs.existsSync(ICON_SRC)) {
@@ -2151,7 +2156,19 @@ writePage("ads.txt",
 // 存在しないURLが500になる問題の修正（2026-12-11品質チェックで発見、全サイト共通）。
 // ルートに ErrorDocument が無いと Xserver 側で 500 になるため、生成した
 // 404.html を明示的に紐付ける。
+// PDCA 2026-12-14 GSC通知対応：親ディレクトリ（/card/等）にindexが無く403になっていた。
+// .htaccessの301が本線、index.htmlは301が効かない環境向けフォールバック（サイトマップには入れない）。
+for (const [dir, target, label] of [["card","/all-card/","カード一覧"], ["search","/all-card/","カード一覧"]]) {
+  writePage(`${dir}/index.html`, `<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>${label} | ${SITE}</title>
+<link rel="canonical" href="${ORIGIN}${target}">
+<meta http-equiv="refresh" content="0; url=${target}">
+</head><body><p><a href="${target}">${label}へ移動します</a></p></body></html>`);
+}
 writePage(".htaccess", "ErrorDocument 404 /404.html\n" +
+  "RedirectMatch 301 ^/card/?$ /all-card/\n" +
+  "RedirectMatch 301 ^/search/?$ /all-card/\n" +
   "<IfModule mod_headers.c>\n" +
   "  <FilesMatch \"\\.webp$\">\n" +
   "    Header set Cache-Control \"public, max-age=604800\"\n" +
