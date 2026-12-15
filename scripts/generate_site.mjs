@@ -207,7 +207,7 @@ function changePctFill(hist, days) {
   return (cur - first.price) / first.price * 100;
 }
 function weightedAvg(hist) {
-  const rows = hist.filter((h) => h.price != null); // 価格未公表の行は除外
+  const rows = hist.filter((h) => h.price != null && h.price > 0); // 価格未公表の行は除外
   if (!rows.length) return null;
   let sum = 0, days = 0;
   for (let i = 0; i < rows.length; i++) {
@@ -227,7 +227,7 @@ function judge(card) {
   const cur = latest(hist).price;
   // 現在価格が NULL（売り切れ等で価格なし）のときは判定しない
   if (cur == null) return { key: "none", label: "価格未取得", src };
-  const min = Math.min(...hist.filter((h) => h.price != null)
+  const min = Math.min(...hist.filter((h) => h.price != null && h.price > 0)
     .map((h) => h.price));
   if (days < 14) {
     return { key: "pending", label: "観測中", src, days, cur, min,
@@ -329,7 +329,7 @@ function marketCommentary(c, sellDisp) {
 // 日単位で均したもの。価格が付いていた日が2日未満なら出さない
 // （1日分だけの平均は販売価格そのものと重複し、誤解を招くため）。
 function avgLastDays(hist, days) {
-  const priced = hist.filter((h) => h.price != null);
+  const priced = hist.filter((h) => h.price != null && h.price > 0);
   if (!priced.length) return null;
   const start = priced[0].date > addDays(today, -(days - 1))
     ? priced[0].date : addDays(today, -(days - 1));
@@ -1193,11 +1193,11 @@ function priceChart(series, { height = 220 } = {}) {
   // 記録が当日分しかない系列でも繰り越しの線が引けるよう、その
   // 場合のみ右端を1日分広げる（2026-12-07 アイプリで発生）。
   const needsPad = series.some((s) => {
-    const r = s.hist.filter((h) => h.price != null);
+    const r = s.hist.filter((h) => h.price != null && h.price > 0);
     return r.length && r[0].date >= today;
   });
   const t1 = Math.max(Date.parse(today), t0 + 86400000) + (needsPad ? 86400000 : 0);
-  const prices = all.map((h) => h.price).filter((p) => p != null);
+  const prices = all.map((h) => h.price).filter((p) => p != null && p > 0);
   if (!prices.length) return ""; // 価格未公表のみの商品はグラフなし
   let min = Math.min(...prices), max = Math.max(...prices);
   if (min === max) { min = Math.floor(min * 0.9); max = Math.ceil(max * 1.1) || 1; }
@@ -1215,7 +1215,7 @@ function priceChart(series, { height = 220 } = {}) {
   // NULL 行は価格なしへの状態変化マーカーで価格の「記録」ではない
   // ため読み飛ばし、実記録点にはドットを打って判読可能にする。
   const lines = series.map((s) => {
-    const recs = s.hist.filter((h) => h.price != null);
+    const recs = s.hist.filter((h) => h.price != null && h.price > 0);
     if (!recs.length) return "";
     const chartVal = (d) => {
       let v = null;
@@ -1631,7 +1631,7 @@ ${boxIndexMembers.map((m) => {
 
 for (const b of boxes) {
   const hist = b.hist;
-  const prices = hist.map((h) => h.price).filter((p) => p != null);
+  const prices = hist.map((h) => h.price).filter((p) => p != null && p > 0); // ¥0/価格なし記録を統計に入れない
   page(`box/${b.code}/index.html`, `/box/${b.code}/`,
     `${b.name} の価格`,
     `${b.name}（未開封${b.kind}）の販売価格と価格推移。`,
@@ -1855,7 +1855,7 @@ for (const c of pubs) {
 const j = c.judge;
 const srcLabel = j.src === "clabo"? "販売価格（カードラボ）": "買取目安（PRICE BASE）";
 const bh = baseHist(c);
-const prices = bh.map((h) => h.price);
+const prices = bh.map((h) => h.price).filter((p) => p != null && p > 0); // ¥0/価格なし記録を統計に入れない
 // 販売価格タイルの表示値：在庫0で最新行が NULL のときは、在庫があった
 // 時点の最直近の収集価格を、その記録日と現在の在庫0とあわせて表示する
 // （2026-12-07 社長指示）。価格が一度も付いたことのないカードは従来
