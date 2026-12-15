@@ -1454,6 +1454,10 @@ page("all-card/index.html", "/all-card/", "ホロカ一覧｜カードの値段�
 <p class="muted" id="count"></p>
 <div class="cards" id="results"></div>
 <p style="text-align:center;margin-top:18px"><button class="btn ghost" id="more" type="button">もっと見る</button></p>
+<details style="margin-top:24px"><summary>収録カード全${pubs.length}種のリンク一覧</summary>
+<ul>${[...pubs].sort((a, b) => a.name.localeCompare(b.name, "ja")).map((c) =>
+  `<li><a href="/card/${slug(c.code)}/">${esc(c.name)}（${esc(c.code)}）の値段・販売価格・買取価格</a></li>`).join("")}</ul>
+</details>
 <script src="/assets/cards-data.js?v=${DATA_V}"></script>
 <script>
 (function(){
