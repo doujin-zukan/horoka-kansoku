@@ -1452,7 +1452,7 @@ ${(RAKUTEN_GOODS.items || []).length ? `<h2>ホロカ関連商品</h2>
   { active: "home", topPage: true });
 
 // ---------- カード一覧 ----------
-page("all-card/index.html", "/all-card/", "カード一覧",
+page("all-card/index.html", "/all-card/", "ホロカ一覧｜カードの値段・買取価格・相場",
   `ホロカ収録${pubs.length}種の販売価格・買取目安一覧。検索・弾/レアリティ絞り込み・価格/変動率ソート。`,
   `<h1>カード一覧</h1>
 <p class="muted">上位レアリティ中心に${pubs.length}種を収録。価格は${today}時点の記録です。</p>
@@ -1564,7 +1564,7 @@ function indexStats(series) {
 </div>`;
 }
 
-page("chart-index/index.html", "/chart-index/", "ホロカ指数",
+page("chart-index/index.html", "/chart-index/", "ホロカ指数｜カード価格指数・相場の動き",
   `ホロカ販売価格上位${INDEX_SIZE}種の価格指数。基準日${firstDate}=100。`,
   `<h1>ホロカ指数</h1>
 <p class="muted">基準日（${firstDate}）の販売価格上位${indexMembers.length}種を固定バスケットとし、各カードの価格比の平均を指数化したものです。基準日＝100。<a href="/chart-index/about/">指数の定義・計算方法 →</a></p>
@@ -1866,9 +1866,15 @@ const sellSub = c.sell?.price != null
   : c.sellKnown
     ? `${c.sellKnown.date}記録の価格／現在 在庫${c.sell?.stock ?? 0}枚`
     : c.sell? `在庫 ${c.sell.stock?? "—"}枚／${c.sell.date}記録`: "";
+const metaParts = [];
+if (sellDisp != null && sellDisp > 0) metaParts.push(`販売価格は${yen(sellDisp)}（${(c.sell?.price > 0 ? c.sell : c.sellKnown)?.date ?? ""}記録）`);
+if (c.buyDisp?.price > 0) metaParts.push(`${c.buyDispLabel}は${yen(c.buyDisp.price)}（${c.buyDisp.date}記録）`);
+const metaDesc = metaParts.length
+  ? `${c.name}（${c.code}）の値段・相場。${metaParts.join("、")}。価格推移と買い時判定、関連カードも掲載。`
+  : `${c.name}（${c.code}）の販売価格・買取目安と価格推移、買い時判定。`;
 page(`card/${slug(c.code)}/index.html`, `/card/${slug(c.code)}/`,
 `${c.name} ${c.code} の買取価格・販売価格・相場`,
-`${c.name}（${c.code}）の販売価格・買取目安と価格推移、買い時判定。`,
+metaDesc,
 `<h1>${esc(c.name)}</h1>
 <p><span class="chip rarity">${esc(c.rarity)}</span>
 <span class="chip">${esc(c.pack_name)}</span>
@@ -1930,8 +1936,8 @@ ${[...c.fstats].reverse().map((h) =>
 }
 
 // ---------- ランキング ----------
-page("ranking/index.html", "/ranking/", "高額ランキング",
-"ホロカの販売価格・買取目安の高額ランキング。",
+page("ranking/index.html", "/ranking/", "ホロカで一番高いカード｜高額ランキング・買取価格・相場",
+"ホロカで一番高いカードは？販売価格・買取目安の高額ランキング。値段の高い順に毎日記録。",
 `<h1>高額ランキング</h1>
 <h2>販売価格（カードラボ）</h2>
 <table><tr><th>順位</th><th>カード</th><th>レアリティ</th><th>販売価格</th><th>前日比</th><th>判定</th></tr>
@@ -1957,7 +1963,7 @@ page("pack/index.html", "/pack/", "弾（パック）一覧",
 <p class="muted">収録カードを弾ごとに見る。</p>
 <div class="cards">${packList.map((p) =>
   `<div class="card"><div class="name"><a href="/pack/${p.key}/">${esc(p.name)}</a></div><div class="muted">${p.members.length}種収録</div></div>`).join("")}</div>`);
-page("rarity/index.html", "/rarity/", "レアリティ一覧",
+page("rarity/index.html", "/rarity/", "ホロカ レアリティ別一覧｜買取価格・相場",
 `ホロカのレアリティ一覧。全${rarityList.length}種、各レアリティの収録カードの販売価格・買取目安を観測中。`,
 `<h1>レアリティ一覧</h1>
 <p class="muted">収録カードをレアリティごとに見る。</p>
