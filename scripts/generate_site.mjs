@@ -16,7 +16,6 @@ const INDEXNOW_KEY = "3b29b6360cbf1f4aeb0c7f5ff15ad124"; // IndexNow（Bing系�
 
 // AdSense差し込み口: 既定値は仮でホロカ観測所のユニットを流用。
 // 環境変数 ADSENSE_CODE（head内）/ ADSENSE_SLOT_HTML（main冒頭）/
-// ADSENSE_SLOT2_HTML（カードページ末尾・2枠目）で上書き可能。
 // "none" を指定すると無効化できる。
 const DEFAULT_ADSENSE_CODE =
   `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9549524315892885" crossorigin="anonymous"></script>`;
@@ -31,32 +30,13 @@ const ADSENSE_CODE = adsenseEnv("ADSENSE_CODE", DEFAULT_ADSENSE_CODE);
 const ADSENSE_SLOT_HTML =
   adsenseEnv("ADSENSE_SLOT_HTML", DEFAULT_ADSENSE_SLOT_HTML);
 
-// 広告枠3枠化（2026-12-11 社長指示）: main冒頭に加え、コンテンツ中盤と
-// ページ下部にも同じユニットを置く。追従型は使わない（ページ内固定枠のみ）。
+// 手動広告は1ページ1枠（2026-12-15 社長指示）: main冒頭のみ。自動広告は維持。
 function adSlotDiv(pos) {
   if (!ADSENSE_SLOT_HTML) return "";
   const html = ADSENSE_SLOT_HTML.replace(/<!--[^>]*-->/, `<!-- observatory-${pos} -->`);
   return `<div class="ad-slot ad-slot-${pos}">${html}</div>\n`;
 }
-function bodyWithMidAd(body) {
-  if (!ADSENSE_SLOT_HTML) return body;
-  const idx = [...body.matchAll(/<h2[\s>]/g)].map((m) => m.index);
-  if (idx.length < 2) return body;
-  const target = body.length * 0.45;
-  let pick = idx[1];
-  for (const i of idx.slice(1)) {
-    if (Math.abs(i - target) < Math.abs(pick - target)) pick = i;
-  }
-  return body.slice(0, pick) + adSlotDiv("mid") + body.slice(pick);
-}
 
-// 2枠目（2026-12-10 追加）: カードページのみ、コンテンツ末尾（main内）に
-// 出力する。縦に長いカードページの下部にも枠を置き、インプレッションと
-// 視認率を上げる実験（効果判定は adsense-optimization-log.md に記録）。
-const DEFAULT_ADSENSE_SLOT2_HTML =
-  `<!-- observatory-card-bottom -->\n<ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-9549524315892885" data-ad-slot="9754032555" data-ad-format="auto" data-full-width-responsive="true"></ins>\n<script>(adsbygoogle = window.adsbygoogle || []).push({});</script>`;
-const ADSENSE_SLOT2_HTML =
-  adsenseEnv("ADSENSE_SLOT2_HTML", DEFAULT_ADSENSE_SLOT2_HTML);
 
 const PACK_NAMES = {
   hbp01: "第1弾 ブルーミングレディアンス",
@@ -1038,7 +1018,7 @@ const ICON_SRC_TEXT = fs.existsSync(ICON_DIR_V)
 const ICON_V = assetVer(ICON_SRC_TEXT);
 
 function layout({ title, desc, path: p, body, active = "", mode = "card",
-                  extraHead = "", topPage = false, bottomAd = false }) {
+                  extraHead = "", topPage = false }) {
   const fullTitle = title ? `${title} | ${SITE}` : SITE;
   const nav = navHtml(active, mode);
   // フッターには案内リンク・出典/免責文を置かない（2026-12-08 社長指示）。
@@ -1075,8 +1055,8 @@ ${extraHead}${ADSENSE_CODE ? ADSENSE_CODE + "\n" : ""}</head>
 ${nav.toggle}
 </div></header>
 <main>
-${adSlotDiv("top")}${bodyWithMidAd(body)}
-${bottomAd && ADSENSE_SLOT2_HTML ? `<div class="ad-slot ad-slot-bottom">${ADSENSE_SLOT2_HTML}</div>\n` : adSlotDiv("bottom")}</main>
+${adSlotDiv("top")}${body}
+</main>
 <footer><div class="inner">
 ${p === "/" ? `<section style="margin:8px 0 4px;text-align:left"><h2 style="font-size:22px;font-weight:700;color:#1c1917;margin:0 0 10px">運営者のブログ</h2><p style="margin:0 0 8px"><a href="https://kurousagi-investor.com/" style="font-size:20px;color:#1a73e8;text-decoration:none">黒うさぎの秘密のアトリエ</a></p><p style="font-size:16px;color:#6b7280;line-height:1.6;margin:0">31歳で資産6,000万円を突破したとある投資家のブログ。海外旅行、トレカ投資、子育てなどセミリタイア生活のリアルを記録しています</p></section>` : ""}
 </div></footer>
@@ -1932,7 +1912,7 @@ ${c.fstats.length? `<h2>フリマ相場の記録（Yahoo!フリマ）</h2>
 ${[...c.fstats].reverse().map((h) =>
 `<tr><td>${h.date}</td><td>${h.count > 0? yen(h.mean): "—"}</td><td>${h.count > 0? yen(h.median): "—"}</td><td>${h.count}件</td></tr>`).join("")}
 </table>`: ""}
-<p class="muted small">価格は変化した日だけ記録しています。記録の無い日は前回記録と同価格です。観測開始 ${c.first_seen}／最終確認 ${c.last_seen}。出典：<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>（販売価格）、<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>（買取目安）、<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>（買取価格）${c.fstats.length? `、<a href="https://paypayfleamarket.yahoo.co.jp/" rel="nofollow">Yahoo!フリマ</a>（フリマ相場）`: ""}。</p>`, { bottomAd: true });
+<p class="muted small">価格は変化した日だけ記録しています。記録の無い日は前回記録と同価格です。観測開始 ${c.first_seen}／最終確認 ${c.last_seen}。出典：<a href="https://www.c-labo-online.jp/" rel="nofollow">カードラボ</a>（販売価格）、<a href="https://price-base.com/useful/hololive-kaitorilist2" rel="nofollow">PRICE BASE</a>（買取目安）、<a href="https://www.c-labo-kaitori.jp/" rel="nofollow">カードラボ買取</a>（買取価格）${c.fstats.length? `、<a href="https://paypayfleamarket.yahoo.co.jp/" rel="nofollow">Yahoo!フリマ</a>（フリマ相場）`: ""}。</p>`);
 }
 
 // ---------- ランキング ----------
