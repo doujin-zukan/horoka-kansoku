@@ -87,7 +87,28 @@ function yen(n) {
 function slug(code) {
   return code.toLowerCase().replace(/!/g, "_").replace(/\+/g, "plus");
 }
+// 収録弾名（pack）が既知ブースターの場合はそちらを弾キーにする。
+// 再録カードは型番接頭辞が旧弾のまま（例：エクストラブースター収録の
+// 猫又おかゆ SR は hSD03-007-SR）で、product 由来キーだと収録弾の
+// 絞り込み・弾ページに出てこない（2026-12-16 社長指摘）。
+const PACK_NAME_TO_KEY = {
+  "ブルーミングレディアンス": "hbp01",
+  "クインテットスペクトラム": "hbp02",
+  "エリートスパーク": "hbp03",
+  "キュリアスユニバース": "hbp04",
+  "エンチャントレガリア": "hbp05",
+  "アヤカシヴァーミリオン": "hbp06",
+  "ディーヴァフィーバー": "hbp07",
+  "バウンサーバウンド": "hbp08",
+  "ボリュームヴォルテックス": "hbp09",
+  "グローリー・エコー": "hbp10",
+  "サマー・ホログラム": "heb01",
+};
 function packKey(card) {
+  const pack = card.pack || "";
+  for (const [name, key] of Object.entries(PACK_NAME_TO_KEY)) {
+    if (pack.includes(name)) return key;
+  }
   return card.product;
 }
 function daysBetween(a, b) {
@@ -651,6 +672,23 @@ for (const c of pubs) c.pack_name = packName(c.pack_key, packGroups.get(c.pack_k
 const packList = [...packGroups.entries()].map(([key, members]) => ({
   key, members, name: packName(key, members),
 })).sort((a, b) => a.key.localeCompare(b.key));
+
+// カード一覧の「弾」プルダウン用に、表示名が同一の弾を1つの選択肢へ
+// まとめる（例：「ライブスタートデッキ…」がデッキ別キーで複数回出る
+// 重複の除去。2026-12-16 社長スクショ指摘、ラブカ方式の横展開）。
+// value は対象キーのカンマ列挙で、絞り込み側はいずれか一致で判定。
+const packOptionGroups = [];
+{
+  const byName = new Map();
+  for (const p of packList) {
+    if (!byName.has(p.name)) {
+      const g = { name: p.name, keys: [] };
+      byName.set(p.name, g);
+      packOptionGroups.push(g);
+    }
+    byName.get(p.name).keys.push(p.key);
+  }
+}
 
 const rarityGroups = new Map();
 for (const c of pubs) {
@@ -1437,8 +1475,8 @@ page("all-card/index.html", "/all-card/", "ホロカ一覧｜カードの値段�
 <p class="muted">上位レアリティ中心に${pubs.length}種を収録。価格は${today}時点の記録です。</p>
 <div class="controls">
 <input type="search" id="q" placeholder="カード名・型番で検索（例：星街すいせい / SEC / hbp01）" aria-label="カード検索">
-<select id="pack" aria-label="弾で絞り込み"><option value="">すべての弾</option>${packList.map((p) =>
-  `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join("")}</select>
+<select id="pack" aria-label="弾で絞り込み"><option value="">すべての弾</option>${packOptionGroups.map((g) =>
+  `<option value="${esc(g.keys.join(","))}">${esc(g.name)}</option>`).join("")}</select>
 <select id="rarity" aria-label="レアリティで絞り込み"><option value="">すべてのレアリティ</option>${rarityList.map(([r]) =>
   `<option value="${esc(r)}">${esc(r)}</option>`).join("")}</select>
 <select id="sort" aria-label="並び替え">
@@ -1504,7 +1542,7 @@ page("all-card/index.html", "/all-card/", "ホロカ一覧｜カードの値段�
   function apply(){
     var s = q.value.trim().toLowerCase();
     current = DATA.filter(function(c){
-      if (pack.value && c.packKey !== pack.value) return false;
+      if (pack.value && pack.value.split(',').indexOf(c.packKey) < 0) return false;
       if (rarity.value && c.rarity !== rarity.value) return false;
       if (s && c.name.toLowerCase().indexOf(s)<0 && c.code.toLowerCase().indexOf(s)<0 &&
           c.rarity.toLowerCase()!==s && c.pack.toLowerCase().indexOf(s)<0) return false;
