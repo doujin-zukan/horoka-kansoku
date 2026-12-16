@@ -112,6 +112,10 @@ jobs:
             echo "no changes to commit"
           else
             git commit -m "daily update $(TZ=Asia/Tokyo date +%F) collect=${COLLECT_STATUS:-unknown}"
+            echo "--- leftover changes (discarded) ---"
+            git status --porcelain
+            git checkout -- .
+            git clean -fd
             if git pull --rebase origin main; then
               git push
             else
@@ -129,6 +133,10 @@ jobs:
                 echo "no changes to commit (after retry)"
               else
                 git commit -m "daily update $(TZ=Asia/Tokyo date +%F) collect=${COLLECT_STATUS:-unknown} (retry)"
+                echo "--- leftover changes (discarded) ---"
+                git status --porcelain
+                git checkout -- .
+                git clean -fd
                 git pull --rebase origin main
                 git push
               fi
