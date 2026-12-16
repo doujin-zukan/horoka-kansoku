@@ -1919,6 +1919,39 @@ ${[...c.fstats].reverse().map((h) =>
 }
 
 // ---------- ランキング ----------
+// 検索意図FAQ（2026-12-16）: 「一番高いカード」「買取価格」等の検索に、
+// 実データで答える。最高額カードはランキング表の1位と同一カード・同一
+// 出典系列の価格・記録日から取り、表示ラベルと出典を一致させる。
+const topSellCard = bySellDesc.find((c) => c.sell && sellKey(c) > 0);
+const topSellRow = topSellCard
+  ? (topSellCard.sell.price > 0 ? topSellCard.sell : topSellCard.sellKnown) : null;
+const topBuyCard = byBuyKaitoriDesc.find((c) => c.buyKaitori?.price > 0);
+const rankingFaqs = [];
+if (topSellCard && topSellRow) rankingFaqs.push({
+  q: "ホロカで一番高いカードは？",
+  a: `当サイトの記録では、販売価格（カードラボ）が最も高いのは「${topSellCard.name}」（${topSellCard.code}／${topSellCard.rarity}）で、${yen(topSellRow.price)}（${topSellRow.date}記録）です。最新の順位はこのページの販売価格ランキングで確認できます。`,
+  aHtml: `当サイトの記録では、販売価格（カードラボ）が最も高いのは「<a href="/card/${slug(topSellCard.code)}/">${esc(topSellCard.name)}</a>」（${esc(topSellCard.code)}／${esc(topSellCard.rarity)}）で、<b>${yen(topSellRow.price)}</b>（${topSellRow.date}記録）です。最新の順位はこのページの販売価格ランキングで確認できます。`,
+});
+if (topBuyCard) rankingFaqs.push({
+  q: "ホロカの買取価格はどこで確認できますか？",
+  a: `このページの「買取価格（カードラボ買取）」ランキングと、各カードページで確認できます。買取価格が最も高いのは「${topBuyCard.name}」（${topBuyCard.code}／${topBuyCard.rarity}）の${yen(topBuyCard.buyKaitori.price)}（${topBuyCard.buyKaitori.date}記録）です。PRICE BASEの「買取目安」も併記していますが、出典が異なるため金額は一致しません。`,
+  aHtml: `このページの「買取価格（カードラボ買取）」ランキングと、各カードページで確認できます。買取価格が最も高いのは「<a href="/card/${slug(topBuyCard.code)}/">${esc(topBuyCard.name)}</a>」（${esc(topBuyCard.code)}／${esc(topBuyCard.rarity)}）の<b>${yen(topBuyCard.buyKaitori.price)}</b>（${topBuyCard.buyKaitori.date}記録）です。PRICE BASEの「買取目安」も併記していますが、出典が異なるため金額は一致しません。`,
+});
+rankingFaqs.push({
+  q: "ランキングの価格はいつ更新されますか？",
+  a: `価格は1日1回記録し、変化した日だけを履歴に残しています。表示価格は各記録日時点のもので、現在の価格・在庫を保証するものではありません。購入・売却の際は各店舗の最新価格をご確認ください。収録は${pubs.length}種です。`,
+});
+
+const rankingFaqHtml = rankingFaqs.length ? `<h2>よくある質問</h2>
+<div class="panel">${rankingFaqs.map((f) =>
+`<h3 style="font-size:15px;margin:14px 0 6px">${esc(f.q)}</h3>
+<p style="margin:0">${f.aHtml ?? esc(f.a)}</p>`).join("\n")}</div>` : "";
+const rankingFaqLd = rankingFaqs.length ? `<script type="application/ld+json">${JSON.stringify({
+  "@context": "https://schema.org", "@type": "FAQPage",
+  mainEntity: rankingFaqs.map((f) => ({ "@type": "Question", name: f.q,
+    acceptedAnswer: { "@type": "Answer", text: f.a } })),
+}).replace(/</g, "\\u003c")}</script>
+` : "";
 page("ranking/index.html", "/ranking/", "ホロカで一番高いカード｜高額ランキング・買取価格・相場",
 "ホロカで一番高いカードは？販売価格・買取目安の高額ランキング。値段の高い順に毎日記録。",
 `<h1>高額ランキング</h1>
@@ -1936,7 +1969,8 @@ ${byBuyDesc.filter((c) => c.buy).slice(0, 100).map((c, i) =>
 <table><tr><th>順位</th><th>カード</th><th>レアリティ</th><th>買取価格</th><th>判定</th></tr>
 ${byBuyKaitoriDesc.filter((c) => c.buyKaitori).slice(0, 100).map((c, i) =>
 `<tr><td><span class="rank-badge${i < 3? " r" + (i + 1): ""}">${i + 1}</span></td><td>${thumbHtml(c, "thumb-s")}<a href="/card/${slug(c.code)}/">${esc(c.name)}</a><div class="code small muted">${esc(c.code)}</div></td><td>${esc(c.rarity)}</td><td><b>${yen(c.buyKaitori.price)}</b></td><td>${judgeBadge(c.judge)}</td></tr>`).join("")}
-</table>`);
+</table>
+${rankingFaqHtml}`, { extraHead: rankingFaqLd });
 
 // ---------- 弾・レアリティの一覧ハブ ----------
 // /pack/ と /rarity/ に index が無いとサーバが403を返し、ハブURLが死ぬため一覧ページを置く（2026-12-07 SEO診断）。
