@@ -647,6 +647,81 @@ if (pricedUnpublished.length) {
   }
 }
 
+// バリアント混線ガード（PDCA 2026-12-17 博衣こよりSR欠落）:
+// 同一型番・同一レアリティのイラスト違いは _p2/_p3… で分離する。
+// (1) 同じバリアント名が複数コードに重複、(2) 別バリアントが同じ
+// 画像URLを共有、(3) 収録弾名と弾キーの不一致、(4) 収集器が記録した
+// variant_collisions を検出して警告する。分離済みバリアント自体は
+// 正常なので件数だけ出す。
+const baseCodeOf = (code) => String(code).replace(/_p\d+$/, "");
+const variantNameKey = (name) => String(name || "").toLowerCase()
+  .replace(/イラスト/g, "illust").replace(/[〔（]/g, "(")
+  .replace(/[〕）]/g, ")").replace(/[：: 　]/g, "");
+const variantGroups = new Map();
+for (const c of cards) {
+  const k = baseCodeOf(c.code);
+  if (!variantGroups.has(k)) variantGroups.set(k, []);
+  variantGroups.get(k).push(c);
+}
+const separatedVariants = [...variantGroups.values()]
+  .filter((g) => g.length > 1);
+const variantGuardHits = [];
+for (const [base, g] of variantGroups) {
+  const seen = new Map();
+  for (const c of g) {
+    const nk = variantNameKey(c.name);
+    if (seen.has(nk)) {
+      variantGuardHits.push(
+        `${base} 同一バリアント名が重複: ${seen.get(nk)} / ${c.code} ${c.name}`);
+    }
+    seen.set(nk, c.code);
+  }
+  const imgSeen = new Map();
+  for (const c of g) {
+    if (!c.image_url) continue;
+    if (imgSeen.has(c.image_url)) {
+      variantGuardHits.push(
+        `${base} 別バリアントが同一画像を共有: ${imgSeen.get(c.image_url)} / ${c.code} ${c.image_url}`);
+    }
+    imgSeen.set(c.image_url, c.code);
+  }
+}
+for (const c of pubs) {
+  if ((c.pack || "").includes("サマー・ホログラム") &&
+      c.pack_key !== "heb01") {
+    variantGuardHits.push(
+      `${c.code} ${c.name} 収録弾「${c.pack}」なのに弾キー=${c.pack_key}（EB一覧に入らない）`);
+  }
+}
+const collisionRuns = runs.filter((r) =>
+  (r.note || "").includes("variant_collisions="));
+const latestCollision = collisionRuns.length
+  ? collisionRuns[collisionRuns.length - 1] : null;
+console.log(`[品質ガード] バリアント分離済み: ${separatedVariants.length} 型番 / ` +
+  `混線疑い: ${variantGuardHits.length} 件` +
+  (latestCollision
+    ? ` / 直近収集の衝突記録: ${latestCollision.date} ${latestCollision.source}` : ""));
+if (variantGuardHits.length || latestCollision) {
+  const lines = variantGuardHits.map((l) => `バリアント混線疑い: ${l}`);
+  if (latestCollision) {
+    const m = latestCollision.note.match(/variant_collisions=(\d+)\s*(.*)/);
+    lines.push(`収集器バリアント衝突 ${m ? m[1] : "?"} 件` +
+      `（${latestCollision.date} ${latestCollision.source}）: ` +
+      `${m ? m[2].slice(0, 500) : ""}`);
+  }
+  for (const l of lines) {
+    console.log(`::warning::[品質ガード] ${l}`);
+    console.warn(`⚠⚠⚠ [品質ガード] ${l}`);
+  }
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    try {
+      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+        `\n### ⚠ 品質ガード警告\n` +
+        lines.map((l) => `- ${l}`).join("\n") + "\n");
+    } catch { /* サマリー書き込み失敗はビルドを止めない */ }
+  }
+}
+
 // BOX・デッキの定価（メーカー希望小売価格・税込）は静的データで持つ。
 // 収集（collect.py）の対象外なので日次収集で消えることはない。
 // 出典・確認日は box_list_prices.json 内に記録。未確認の商品は載せない。

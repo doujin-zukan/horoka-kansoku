@@ -450,6 +450,11 @@ def parse_clabo_html(page_html):
             continue
         img = extract_image_url(block)
         for r in parse_clabo_text(text):
+            # 商品ブロック固有の画像は常に保持する。同一型番・同一
+            # レアリティのバリアントでは公式パターン画像が全バリアント
+            # 共通になって混線するため、store() がこちらを優先する。
+            if img:
+                r["_product_image_url"] = img
             if img and not r.get("image_url"):
                 r["image_url"] = img
             rows.append(r)
@@ -460,12 +465,19 @@ def parse_kaitori_html(page_html):
     # 買取側も販売側と同じEC基盤で、ブロック構造は同一。
     # 買取側の画像は cards.image_url に載せない（価格のみ取り込む。
     # ラブカで買取画像が販売画像を上書きして固定されるバグがあった）。
-    lines = []
+    rows = []
     for block in re.split(r'<li class="list_item_cell', page_html)[1:]:
         text = _block_text(block)
-        if "【ホロカ】" in text:
-            lines.append(text)
-    return parse_kaitori_text("\n".join(lines))
+        if "【ホロカ】" not in text:
+            continue
+        img = extract_image_url(block)
+        for r in parse_kaitori_text(text):
+            # 通常は画像に使わない。バリアント分離時のみ、商品ブロック
+            # 固有画像として store() が使う（公式共通画像の混線回避）。
+            if img:
+                r["_product_image_url"] = img
+            rows.append(r)
+    return rows
 
 
 def clean_box_name(raw):
@@ -802,62 +814,108 @@ def _variant_key(name):
     """バリアント名の表記ゆれ吸収キー（店舗間で イラスト：/illust: 等が
     違うだけの同一バリアントを同一視するため、比較専用）。"""
     s = (name or "").lower().replace("イラスト", "illust")
+    s = s.replace("〔", "(").replace("〕", ")").replace("（", "(").replace("）", ")")
     for ch in "：: 　":
         s = s.replace(ch, "")
     return s
 
 
+def _base_code(code):
+    """バリアント接尾辞 _p2 等を除いた型番+レアリティ。"""
+    return re.sub(r"_p\d+$", "", code or "")
+
+
+def _is_plain_name(name):
+    return not any(ch in (name or "") for ch in "〔(（")
+
+
 def store(conn, rows, source, today):
-    # 同一型番にメンバー違い・イラスト違い等の別商品（バリアント）が
-    # ある場合、コードだけで潰すと名前・価格・画像がバリアント間で
-    # 混線し、実行ごとに勝者が変わる（2026-12-10 凸待ち障害の根本原因）。
-    # バリアント（商品名）単位で最良行を選んでから、コードごとに
-    # 代表バリアントを1つ決め、その名前・価格・画像だけを記録する。
+    # 同一型番・同一レアリティにイラスト違い等の別商品（バリアント）が
+    # ある場合、型番+レアリティだけで潰すと名前・価格・画像・収録弾が
+    # 混線し、片方のバリアントが消える（2026-12-17 博衣こより
+    # hBP04-012-SR: 北田藻/ももこ(EB)/Hellarts(PR) の3種が1件に潰れ、
+    # EB一覧からももこ版が消えた）。バリアント（商品名）ごとに分け、
+    # 2件目以降は code に _p2/_p3… の仕様マーカーを付けて別カード
+    # として持つ。衝突は無言で上書きせず、stderr警告＋runs.noteに残す。
     variants = {}
     for r in rows:
-        key = (r["code"], _variant_key(r["name"]))
+        key = (_base_code(r["code"]), _variant_key(r["name"]))
         cur = variants.get(key)
         if cur is None:
-            variants[key] = r
+            variants[key] = dict(r)
         else:
             def score(x):
                 return (x["price"] is not None, (x["stock"] or 0) > 0)
             if score(r) > score(cur):
-                if not r.get("image_url") and cur.get("image_url"):
-                    r = dict(r, image_url=cur["image_url"])
-                variants[key] = r
-            elif not cur.get("image_url") and r.get("image_url"):
-                cur["image_url"] = r["image_url"]
-    by_code_all = {}
-    for (code, _vk), r in variants.items():
-        by_code_all.setdefault(code, []).append(r)
+                keep = {k: cur[k] for k in
+                        ("image_url", "_product_image_url") if cur.get(k)}
+                variants[key] = dict(r, **{k: v for k, v in keep.items()
+                                           if not r.get(k)})
+            else:
+                for k in ("image_url", "_product_image_url"):
+                    if not cur.get(k) and r.get(k):
+                        cur[k] = r[k]
+    by_base = {}
+    for (base, _vk), r in variants.items():
+        by_base.setdefault(base, []).append(r)
     by_code = {}
-    for code, vs in by_code_all.items():
-        if len(vs) == 1:
-            by_code[code] = vs[0]
-            continue
-        chosen = None
-        row = conn.execute("SELECT name FROM cards WHERE code = ?",
-                           (code,)).fetchone()
-        if row:
-            ek = _variant_key(row[0])
-            for v in vs:
-                if _variant_key(v["name"]) == ek:
-                    chosen = v
-                    break
-        if chosen is None:
-            # 既存名と一致するバリアントが無い場合はデータだけから
-            # 決定的に選ぶ（価格あり→在庫あり→高価格→名前順）。
-            chosen = sorted(
-                vs,
-                key=lambda x: (-(x["price"] is not None),
-                               -((x["stock"] or 0) > 0),
-                               -(x["price"] or 0),
-                               x["name"]))[0]
-        print("WARNING: %s multi-variant code %s: variants=%s chosen=%r"
-              % (source, code, [v["name"] for v in vs], chosen["name"]),
+    collisions = []
+    for base, vs in sorted(by_base.items()):
+        existing = [(c, n) for c, n in conn.execute(
+            "SELECT code, name FROM cards WHERE code = ? "
+            "OR code LIKE ? ESCAPE '\\'",
+            (base, base + r"\_p%")).fetchall()
+            if _base_code(c) == base]
+        existing_by_key = {_variant_key(n): (c, n) for c, n in existing}
+        used = {c for c, _n in existing}
+        suffixes = [int(m.group(1)) for c, _n in existing
+                    for m in [re.search(r"_p(\d+)$", c)] if m]
+        next_suffix = max(suffixes + [1]) + 1
+        multi = len(vs) > 1 or len(existing) > 1
+        if len(vs) > 1:
+            collisions.append("%s:%s" % (
+                base, "|".join(sorted(v["name"] for v in vs))))
+        for v in sorted(vs, key=lambda x: _variant_key(x["name"])):
+            vk = _variant_key(v["name"])
+            keep_identity = False
+            if vk in existing_by_key:
+                assigned = existing_by_key[vk][0]
+            elif (source == "pricebase" and _is_plain_name(v["name"])
+                    and existing):
+                # PRICE BASEはイラスト表記なしの名前だけのため、既存
+                # バリアントのどれか特定できない。代表（接尾辞なし）
+                # へ価格だけ記録し、名前・収録弾・画像は上書きしない。
+                assigned = base if base in used else sorted(used)[0]
+                keep_identity = True
+                if len(existing) > 1 or len(vs) > 1:
+                    collisions.append("%s:ambiguous-plain:%s"
+                                      % (base, v["name"]))
+            elif not existing and base not in used:
+                assigned = base
+            else:
+                assigned = "%s_p%d" % (base, next_suffix)
+                next_suffix += 1
+                if existing and len(vs) == 1:
+                    collisions.append("%s:existing=%s|incoming=%s" % (
+                        base, "|".join(n for _c, n in existing),
+                        v["name"]))
+            used.add(assigned)
+            r = dict(v)
+            r["code"] = assigned
+            if keep_identity:
+                ex_name = dict(existing).get(assigned, r["name"])
+                r["name"] = ex_name
+                r["pack"] = ""
+                r["image_url"] = None
+            elif multi or assigned != base:
+                # 公式パターン画像は全バリアント共通で混線するため使わず、
+                # 商品ブロック固有画像だけを使う。無ければ画像なしに倒す
+                # （他バリアントの画像で埋めない）。
+                r["image_url"] = r.get("_product_image_url")
+            by_code[assigned] = r
+    for c in collisions:
+        print("WARNING: %s variant collision %s" % (source, c),
               file=sys.stderr)
-        by_code[code] = chosen
     drop_shared_images(by_code, source)
     stored = 0
     for r in by_code.values():
@@ -881,6 +939,9 @@ def store(conn, rows, source, today):
                    WHEN cards.image_url LIKE '%c-labo-kaitori%'
                      AND excluded.image_url IS NOT NULL
                      AND excluded.image_url NOT LIKE '%c-labo-kaitori%'
+                     THEN excluded.image_url
+                   WHEN cards.image_url LIKE '%hololive-official-cardgame%'
+                     AND excluded.image_url LIKE '%c-labo%'
                      THEN excluded.image_url
                    ELSE COALESCE(cards.image_url, excluded.image_url)
                  END""",
@@ -909,7 +970,10 @@ def store(conn, rows, source, today):
              stored = MAX(runs.stored, excluded.stored),
              note = excluded.note""",
         (today, source, len(rows), stored,
-         runs_note(conn, source, today, len(rows), len(by_code))))
+         runs_note(conn, source, today, len(rows), len(by_code))
+         + ((" variant_collisions=%d %s" % (
+             len(collisions), ";".join(collisions)[:800]))
+            if collisions else "")))
     conn.commit()
     return len(by_code), stored
 
@@ -1733,10 +1797,13 @@ def _selfhost_candidates(row):
     code, name, rarity, series, url, table = row
     cands = []
     if SELFHOST_KIND == "horoka" and table == "cards":
-        model = code.rsplit("-", 1)[0]
-        off = official_candidate_url(series, model, rarity)
-        if off:
-            cands.append(off)
+        model = re.sub(r"_p\d+$", "", code).rsplit("-", 1)[0]
+        # バリアント(_p2等)は公式パターン画像が全バリアント共通で
+        # 混線するため、商品固有URLだけを使う。
+        if not re.search(r"_p\d+$", code):
+            off = official_candidate_url(series, model, rarity)
+            if off:
+                cands.append(off)
         if rarity == "P":
             cands.append("https://hololive-official-cardgame.com/"
                          "wp-content/images/cardlist/hPR/%s_P.png" % model)
