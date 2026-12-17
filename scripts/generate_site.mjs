@@ -451,6 +451,28 @@ for (const c of byCode.values()) {
   c.isPublic = priceSignals.length > 0;
   c.pack_key = packKey(c);
 }
+// バリアント公開判定（2026-12-17 社長指摘・星街すいせいSR欠落のPDCA）:
+// 同一型番・同一レアリティのバリアント分離（_p2…）で生まれたカードは、
+// 店舗掲載が在庫0のみ（販売価格NULLマーカーだけ）で買取・目安も無いと
+// 価格シグナルが無く非公開になり、収録弾一覧から消える（実測66件、
+// うちEB収録9件。例：hBP01-081-SR_p2 illust:ZETTO はEB収録なのに
+// /pack/heb01/ に無く、カードページも404だった）。分離自体が店舗掲載
+// による実在証明なので、同じ型番・レアリティの兄弟バリアントが公開
+// されている分離バリアントは、価格が無くても公開する。価格表示は
+// 「—」のままで、他バリアントの価格は流用しない。
+{
+  const baseOf = (code) => String(code).replace(/_p\d+$/, "");
+  const groupSize = new Map();
+  for (const c of byCode.values()) {
+    groupSize.set(baseOf(c.code), (groupSize.get(baseOf(c.code)) || 0) + 1);
+  }
+  for (const c of byCode.values()) {
+    if (!c.isPublic && groupSize.get(baseOf(c.code)) > 1) {
+      c.isPublic = true;
+      c.publicViaVariant = true;
+    }
+  }
+}
 const pubs = [...byCode.values()].filter((c) => c.isPublic);
 
 // ---------- 品質ガード（PDCA 2026-12-07、全観測所共通） ----------
@@ -693,6 +715,24 @@ for (const c of pubs) {
       `${c.code} ${c.name} 収録弾「${c.pack}」なのに弾キー=${c.pack_key}（EB一覧に入らない）`);
   }
 }
+// 非公開バリアント検出（2026-12-17 星街すいせいSR欠落の再発防止）:
+// 収録弾が判明しているのに非公開のカードは、収録一覧から消える欠陥
+// そのもの。価格シグナル無しの分離バリアントは公開判定側で救済済み
+// なので、ここに残るのは救済漏れとして警告する。価格データが一度も
+// 無い既知の非公開カード（センチネル由来等）は収録弾がPR/通常弾でも
+// 対象になるため、件数と一覧を毎回出して新規増加に気づけるようにする。
+const nonPublicWithPack = [...byCode.values()]
+  .filter((c) => !c.isPublic && (c.pack || "").trim());
+if (nonPublicWithPack.length) {
+  variantGuardHits.push(
+    `収録弾があるのに非公開: ${nonPublicWithPack.length}件 ` +
+    nonPublicWithPack.map((c) => `${c.code} ${c.name}（${c.pack}）`)
+      .join(" / ").slice(0, 500));
+}
+const publicViaVariantCount = pubs.filter((c) => c.publicViaVariant).length;
+console.log(`[品質ガード] 価格なし分離バリアント公開: ` +
+  `${publicViaVariantCount} 件 / 収録弾あり非公開: ` +
+  `${nonPublicWithPack.length} 件`);
 const collisionRuns = runs.filter((r) =>
   (r.note || "").includes("variant_collisions="));
 const latestCollision = collisionRuns.length
