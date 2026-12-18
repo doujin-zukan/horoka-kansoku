@@ -743,8 +743,64 @@ def migrate(conn):
         if cols and "image_url" not in cols:
             conn.execute(
                 "ALTER TABLE %s ADD COLUMN image_url TEXT" % table)
+    # バリアント接尾辞 _P2 等（大文字）で入った行を _p2 へ統合する
+    # （2026-12-18 重複表示バグ: 下の大小ゆれ正規化が parts[2] 全体を
+    # upper() して _p2→_P2 に変え、store() が既存と認識できず _p2 を
+    # 再登録し、同一URLの重複が296組できた。価格・フリマ統計は
+    # _p 側へ寄せてから _P 側カードを消す）。
+    try:
+        upper_rows = conn.execute(
+            "SELECT code FROM cards WHERE code GLOB '*_P[0-9]*'").fetchall()
+    except Exception:
+        upper_rows = []
+    for (code,) in upper_rows:
+        m = re.search(r"_P(\d+)$", code)
+        if not m:
+            continue
+        lower_code = code[:m.start()] + "_p" + m.group(1)
+        for table in ("prices", "furima_stats"):
+            try:
+                conn.execute(
+                    "UPDATE OR IGNORE %s SET code = ? WHERE code = ?"
+                    % table, (lower_code, code))
+                conn.execute(
+                    "DELETE FROM %s WHERE code = ?" % table, (code,))
+            except Exception:
+                pass
+        exists_lower = conn.execute(
+            "SELECT 1 FROM cards WHERE code = ?",
+            (lower_code,)).fetchone()
+        if exists_lower:
+            # first_seen は古い方、last_seen は新しい方、画像は
+            # _p 側が無ければ _P 側のものを残す。
+            conn.execute(
+                """UPDATE cards SET
+                     first_seen = MIN(first_seen,
+                       (SELECT first_seen FROM cards WHERE code = ?)),
+                     last_seen = MAX(last_seen,
+                       (SELECT last_seen FROM cards WHERE code = ?)),
+                     image_url = CASE
+                       WHEN image_url LIKE '/assets/%' THEN image_url
+                       WHEN (SELECT image_url FROM cards WHERE code = ?)
+                            LIKE '/assets/%'
+                         THEN (SELECT image_url FROM cards WHERE code = ?)
+                       ELSE COALESCE(image_url,
+                         (SELECT image_url FROM cards WHERE code = ?))
+                       END
+                   WHERE code = ?""",
+                (code, code, code, code, code, lower_code))
+            conn.execute("DELETE FROM cards WHERE code = ?", (code,))
+        else:
+            conn.execute(
+                "UPDATE cards SET code = ? WHERE code = ?",
+                (lower_code, code))
+        print("migrate: merged variant suffix %s -> %s"
+              % (code, lower_code), file=sys.stderr)
+    conn.commit()
     # hsD01-012-P のような大小ゆれで入った既存行を正規キーへ
     # 寄せる（正規キーが既にある場合は衝突回避で触らない）。
+    # バリアント接尾辞 _p2 等は小文字のまま保持する（upper() すると
+    # _P2 になり上記の重複バグを再発させる）。
     try:
         rows = conn.execute(
             "SELECT code, series FROM cards").fetchall()
@@ -759,7 +815,10 @@ def migrate(conn):
         if not parsed:
             continue
         model, _product, prefix = parsed
-        new_code = model + "-" + parts[2].upper()
+        suffix_m = re.search(r"(_[pP]\d+)$", parts[2])
+        rarity_part = parts[2][:suffix_m.start()] if suffix_m else parts[2]
+        suffix = ("_p" + suffix_m.group(1)[2:]) if suffix_m else ""
+        new_code = model + "-" + rarity_part.upper() + suffix
         if new_code == code or new_code in existing:
             continue
         for table in ("cards", "prices", "furima_stats"):
@@ -822,7 +881,7 @@ def _variant_key(name):
 
 def _base_code(code):
     """バリアント接尾辞 _p2 等を除いた型番+レアリティ。"""
-    return re.sub(r"_p\d+$", "", code or "")
+    return re.sub(r"_[pP]\d+$", "", code or "")
 
 
 def _is_plain_name(name):
@@ -869,7 +928,7 @@ def store(conn, rows, source, today):
         existing_by_key = {_variant_key(n): (c, n) for c, n in existing}
         used = {c for c, _n in existing}
         suffixes = [int(m.group(1)) for c, _n in existing
-                    for m in [re.search(r"_p(\d+)$", c)] if m]
+                    for m in [re.search(r"_[pP](\d+)$", c)] if m]
         next_suffix = max(suffixes + [1]) + 1
         multi = len(vs) > 1 or len(existing) > 1
         if len(vs) > 1:
@@ -1800,7 +1859,7 @@ def _selfhost_candidates(row):
         model = re.sub(r"_p\d+$", "", code).rsplit("-", 1)[0]
         # バリアント(_p2等)は公式パターン画像が全バリアント共通で
         # 混線するため、商品固有URLだけを使う。
-        if not re.search(r"_p\d+$", code):
+        if not re.search(r"_[pP]\d+$", code):
             off = official_candidate_url(series, model, rarity)
             if off:
                 cands.append(off)

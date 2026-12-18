@@ -675,7 +675,37 @@ if (pricedUnpublished.length) {
 // 画像URLを共有、(3) 収録弾名と弾キーの不一致、(4) 収集器が記録した
 // variant_collisions を検出して警告する。分離済みバリアント自体は
 // 正常なので件数だけ出す。
-const baseCodeOf = (code) => String(code).replace(/_p\d+$/, "");
+const baseCodeOf = (code) => String(code).replace(/_[pP]\d+$/, "");
+// 同一URL重複ガード（PDCA 2026-12-18 重複表示バグ）:
+// _P2 と _p2 の大小違いコードは slug 小文字化で同一URLに潰れ、
+// 一覧で同じカードが2行出て件数が水増しされる。baseCodeOf が
+// _P2 を剥がせず同一バリアント名重複ガードを素通りしたのが原因。
+// slug 単位で重複を直接検出する。
+{
+  const slugSeen = new Map();
+  const slugDupHits = [];
+  for (const c of cards) {
+    const s = slug(c.code);
+    if (slugSeen.has(s)) {
+      slugDupHits.push(
+        `/card/${s}/ 同一URL重複: ${slugSeen.get(s)} / ${c.code} ${c.name}`);
+    } else {
+      slugSeen.set(s, c.code);
+    }
+  }
+  console.log(`[品質ガード] 同一URL重複: ${slugDupHits.length} 件`);
+  for (const l of slugDupHits.slice(0, 20)) {
+    console.log(`::warning::[品質ガード] ${l}`);
+    console.warn(`⚠⚠⚠ [品質ガード] ${l}`);
+  }
+  if (slugDupHits.length && process.env.GITHUB_STEP_SUMMARY) {
+    try {
+      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+        `\n### ⚠ 品質ガード警告\n` +
+        slugDupHits.slice(0, 20).map((l) => `- 同一URL重複: ${l}`).join("\n") + "\n");
+    } catch { /* サマリー書き込み失敗はビルドを止めない */ }
+  }
+}
 const variantNameKey = (name) => String(name || "").toLowerCase()
   .replace(/イラスト/g, "illust").replace(/[〔（]/g, "(")
   .replace(/[〕）]/g, ")").replace(/[：: 　]/g, "");
