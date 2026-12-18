@@ -637,3 +637,8 @@ cards主キーが型番+レアリティ（hBP04-012-SR）止まりで、収集�
 - 原因: collect.py migrate の大小ゆれ正規化が parts[2].upper() でバリアント接尾辞 _p2→_P2 に変え、store() の _base_code（_p\d+$）が _P2 を剥がせず既存バリアントと認識できず _p2 を再登録。_P2/_p2 の大小違い重複296組が発生。生成器 baseCodeOf も _P2 を剥がせず、同一バリアント名重複ガードを素通りした（グループが分かれるため）。
 - 修正: migrate で接尾辞を小文字保持＋既存 _P 行を _p へ統合（価格・フリマ統計を寄せ、first_seen最古・last_seen最新・画像保持）。_base_code 等を大小無視に。生成器に slug 単位の同一URL重複ガード追加。
 - 検証: cards 3409→3113件（正しい収録件数）。ローカル生成で /pack/heb01/ 221行=221URL、/all-card/ 3105行=3105URL（重複0）、星街すいせいSR・博衣こよりSRページ生成・EB一覧に各1件、トップ広告4枠。
+
+## デジモン姉妹リンク除去（2026-12-18）
+- デジモン観測所削除（2026-12-18社長決定）に伴い、scripts/generate_site.mjs の SISTER_SITES から digimon 行を除去。他サイトは除去push済みで、ホロカは重複修正との競合回避で最後に実施。
+- ローカル生成検証（リモート最新 data/kansoku.sql からDB復元して生成）: 生成HTMLに digimon リンク0件、/pack/heb01/ 221行=221URL（221種収録）、同一URL重複ガード0件、リンク切れ0、トップ広告4枠（top/mid1/mid2/bottom）。
+- 本番反映は daily-update 手動実行待ち。実行後に本番HTMLの digimon リンク0件を確認すること。
