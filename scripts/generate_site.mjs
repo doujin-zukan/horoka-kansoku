@@ -2201,8 +2201,8 @@ page("rarity/index.html", "/rarity/", "ホロカ レアリティ別一覧｜買�
 for (const p of packList) {
 const members = [...p.members].sort((a, b) =>
 sellKey(b) - sellKey(a));
-page(`pack/${p.key}/index.html`, `/pack/${p.key}/`, p.name,
-`${p.name}収録カードの販売価格・買取目安と価格推移。${members.length}種収録。`,
+page(`pack/${p.key}/index.html`, `/pack/${p.key}/`, `${p.name}｜ホロカカードの値段・買取価格一覧`,
+`${p.name}収録カード${members.length}種の値段一覧。販売価格・買取目安を高い順に毎日記録。一番高いカードと価格推移も掲載。`,
 `<h1>${esc(p.name)}</h1>
 <p class="muted">${members.length}種収録（上位レアリティ中心）。価格の高い順。</p>
 <div class="cards">${members.map((c, i) => cardHtml(c, i + 1)).join("")}</div>`);
@@ -2211,8 +2211,8 @@ for (const [r, members0] of rarityList) {
 const members = [...members0].sort((a, b) =>
 sellKey(b) - sellKey(a));
 page(`rarity/${slug(r)}/index.html`, `/rarity/${slug(r)}/`,
-`レアリティ ${r}`,
-`ホロカ ${r} の販売価格・買取目安と価格推移。${members.length}種収録。`,
+`ホロカ ${r} レアリティ｜カードの値段・買取価格一覧`,
+`ホロカのレアリティ${r}全${members.length}種の値段一覧。販売価格・買取目安を高い順に毎日記録。一番高い${r}カードも掲載。`,
 `<h1>レアリティ ${esc(r)}</h1>
 <p class="muted">${members.length}種収録。価格の高い順。</p>
 <div class="cards">${members.map((c, i) => cardHtml(c, i + 1)).join("")}</div>`);
