@@ -1769,12 +1769,13 @@ page("all-card/index.html", "/all-card/", "ホロカ一覧｜カードの値段�
     more.style.display = current.length > shown ? '' : 'none';
   }
   function apply(){
-    var s = q.value.trim().toLowerCase();
+    function norm(v){ return String(v||'').toLowerCase().replace(/[\\s\u3000]+/g,''); }
+    var s = norm(q.value);
     current = DATA.filter(function(c){
       if (pack.value && pack.value.split(',').indexOf(c.packKey) < 0) return false;
       if (rarity.value && c.rarity !== rarity.value) return false;
-      if (s && c.name.toLowerCase().indexOf(s)<0 && c.code.toLowerCase().indexOf(s)<0 &&
-          c.rarity.toLowerCase()!==s && c.pack.toLowerCase().indexOf(s)<0) return false;
+      if (s && norm(c.name).indexOf(s)<0 && norm(c.code).indexOf(s)<0 &&
+          norm(c.rarity)!==s && norm(c.pack).indexOf(s)<0) return false;
       return true;
     });
     var key = sort.value;
